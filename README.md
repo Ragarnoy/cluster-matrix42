@@ -65,6 +65,7 @@ plugins/
   plugin-host/      embedded plugin loader; build.rs compiles the example plugins
   plugin-examples-c/, plugin-examples-rust/   example plugins (the Rust ones are a separate workspace)
 eth-test/           standalone W6100 + cluster-net hardware test
+tools/              mock_cluster_server.py: stand-in for the cluster API
 ```
 
 ### Firmware binaries
@@ -114,6 +115,39 @@ Logs come over RTT via `defmt`. `DEFMT_LOG=debug` is the default; override it in
 
 Building firmware also builds the example plugins: `plugin-host/build.rs` runs a nested
 `cargo build` of `plugins/plugin-examples-rust` into that workspace's own `target/`.
+
+### Cluster API
+
+`cluster_matrix` polls the API only if `CLUSTER_API_URL` is set when it is **built**:
+
+```sh
+CLUSTER_API_URL=http://192.168.1.10:8080 cargo run --release --features devkit --bin cluster_matrix
+```
+
+If it's unset or empty, the firmware shows the built-in sample layout and logs that polling is
+disabled. Only `http://` is accepted; any other scheme fails to compile, because the firmware has
+no TLS.
+
+The contract (`cluster-net`):
+
+| Request | Response |
+|---|---|
+| `GET {base}/cluster/{id}`, `id` in `f0 f1 f1b f2 f4 f6` | one `Cluster` as **compact** JSON |
+| `GET {base}/layout` | every cluster; for hosts and tests, too large for the firmware |
+
+Every 30 s the firmware requests each cluster in turn. A cluster that fails keeps its previous
+data. One response (headers and body) must fit in 24 KB (`cluster_net::CLUSTER_BUFFER_SIZE`): a
+full 270-seat cluster in compact JSON is about 16 KB, and pretty-printed JSON would not fit.
+
+`tools/mock_cluster_server.py` serves this contract from `simulator/assets/layout.json`, using only
+the Python standard library:
+
+```sh
+python3 tools/mock_cluster_server.py --port 8080 --shuffle --fill f0
+```
+
+`--shuffle` randomizes seat statuses on every request, so you can see updates arrive. `--fill f0`
+pads F0 to the 270-seat maximum to test the worst-case response size.
 
 ### Simulator
 
@@ -165,8 +199,9 @@ writes trigger and why the start order matters. Read it before changing `dma.rs`
 - **Core 0** runs only `display_task`. Each frame it reads the shared `Layout`, renders the
   selected cluster with `ClusterRenderer`, and commits.
 - **Core 1** resets and initializes the W6100, brings up `embassy-net` with DHCP, and polls the
-  cluster API every 30 s, writing the result into the shared `RwLock<Layout>`. The WS2812 task
-  blinks a heartbeat and, for now, cycles the selected cluster and flips demo seats.
+  cluster API every 30 s (see Cluster API). It stores each cluster in the shared
+  `RwLock<Layout>` under a short write lock. The WS2812 task blinks a heartbeat and, for now,
+  cycles the selected cluster and flips demo seats.
 - At boot, `firmware/src/helpers.rs` provides a sample layout until the network has data.
 
 ### Data model (`cluster-core`)
@@ -189,11 +224,13 @@ how to write one in C or Rust.
 
 These are work in progress, not settled design:
 
-- **Network polling is a placeholder.** The URL is hard-coded to `https://example.com` without
-  TLS. The full `/layout` response is fetched into an 8 KB buffer, which is probably too small
-  for real data.
-- **TLS is untested against a real server.** The `tls` feature compiles (`cluster-net` enables
-  `der/heapless`, which `embedded-tls` 0.18 forgets to), but `cluster_matrix` doesn't use it yet.
+- **No real cluster API server yet.** The firmware has only been exercised against
+  `tools/mock_cluster_server.py`.
+- **The demo WS2812 task still writes to the layout.** It flips seat statuses and cycles the
+  selected cluster, which mixes demo changes into real data.
+- **The firmware has no TLS.** `cluster-net`'s `tls` feature compiles, and its helpers now take a
+  caller-supplied RNG seed, but certificate verification isn't available (only no-verify or PSK)
+  and it's untested against a real server.
 - **The cluster UI and plugins are 128x128 only.** `cluster_matrix` and `plugin_test` require the
   `128` feature (`devkit` includes it). With `64`/`waveshare` only `basic_panel` builds, and the
   `graphics-common` animations are drawn for 128x128 and get cropped.
