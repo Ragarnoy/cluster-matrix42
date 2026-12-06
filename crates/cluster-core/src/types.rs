@@ -4,80 +4,33 @@ use core::ops::Not;
 use embedded_graphics::prelude::RgbColor;
 use serde::{Deserialize, Serialize};
 
-// Type aliases for conditional compilation
-#[cfg(feature = "std")]
-pub type ClusterString = std::string::String;
-#[cfg(not(feature = "std"))]
+// Fixed-capacity types, the same on every target (see `constants` for the limits).
 pub type ClusterString = heapless::String<{ crate::constants::MAX_CLUSTER_NAME }>;
-
-#[cfg(feature = "std")]
-pub type MessageString = std::string::String;
-#[cfg(not(feature = "std"))]
 pub type MessageString = heapless::String<{ crate::constants::MAX_MESSAGE_LENGTH }>;
-
-#[cfg(feature = "std")]
-pub type SeatId = std::string::String;
-#[cfg(not(feature = "std"))]
 pub type SeatId = heapless::String<{ crate::constants::MAX_SEAT_ID_LENGTH }>;
 
 #[doc = r" Error types."]
 pub mod error {
-    #[cfg(feature = "std")]
-    use std::borrow::Cow;
-
     #[doc = r" Error from a `TryFrom` or `FromStr` implementation."]
-    #[cfg(feature = "std")]
-    pub struct ConversionError(Cow<'static, str>);
-
-    #[cfg(not(feature = "std"))]
     pub struct ConversionError(&'static str);
 
-    #[cfg(feature = "std")]
-    impl std::error::Error for ConversionError {}
+    impl core::error::Error for ConversionError {}
 
     impl core::fmt::Display for ConversionError {
         fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> Result<(), core::fmt::Error> {
-            #[cfg(feature = "std")]
-            {
-                core::fmt::Display::fmt(&self.0, f)
-            }
-            #[cfg(not(feature = "std"))]
-            {
-                f.write_str(self.0)
-            }
+            f.write_str(self.0)
         }
     }
 
     impl core::fmt::Debug for ConversionError {
         fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> Result<(), core::fmt::Error> {
-            #[cfg(feature = "std")]
-            {
-                core::fmt::Debug::fmt(&self.0, f)
-            }
-            #[cfg(not(feature = "std"))]
-            {
-                f.write_str(self.0)
-            }
+            f.write_str(self.0)
         }
     }
 
     impl From<&'static str> for ConversionError {
         fn from(value: &'static str) -> Self {
-            #[cfg(feature = "std")]
-            {
-                Self(value.into())
-            }
-            #[cfg(not(feature = "std"))]
-            {
-                Self(value)
-            }
-        }
-    }
-
-    #[cfg(feature = "std")]
-    impl From<std::string::String> for ConversionError {
-        fn from(value: std::string::String) -> Self {
-            Self(value.into())
+            Self(value)
         }
     }
 }
@@ -255,7 +208,4 @@ impl Kind {
     }
 }
 
-#[cfg(not(feature = "std"))]
 pub type AttributeVec = heapless::Vec<Attribute, { crate::constants::MAX_ATTRIBUTES }>;
-#[cfg(feature = "std")]
-pub type AttributeVec = std::vec::Vec<Attribute>;

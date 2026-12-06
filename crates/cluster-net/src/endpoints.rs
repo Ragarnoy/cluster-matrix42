@@ -125,7 +125,6 @@ mod tests {
 
     /// The sample layout (generated from `cluster_core::sample`) must parse into
     /// the firmware's types with the same deserializer `get_layout` uses.
-    #[cfg(not(feature = "std"))]
     #[test]
     fn test_parse_sample_layout() {
         let json = include_bytes!("../../../simulator/assets/layout.json");
@@ -137,7 +136,6 @@ mod tests {
     }
 
     /// A single cluster, as `get_cluster` receives it.
-    #[cfg(not(feature = "std"))]
     #[test]
     fn test_parse_cluster() {
         let json = br#"{"message":"Hi","attributes":["silent"],"name":"F2",

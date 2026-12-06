@@ -4,14 +4,8 @@ use crate::types::AttributeVec;
 use crate::types::{ClusterId, ClusterString, Kind, MessageString, SeatId, Status};
 use serde::{Deserialize, Serialize};
 
-#[cfg(feature = "std")]
-pub type SeatVec = std::vec::Vec<Seat>;
-#[cfg(not(feature = "std"))]
 pub type SeatVec = heapless::Vec<Seat, { crate::constants::MAX_SEATS_PER_CLUSTER }>;
 
-#[cfg(feature = "std")]
-pub type ZoneVec = std::vec::Vec<Zone>;
-#[cfg(not(feature = "std"))]
 pub type ZoneVec = heapless::Vec<Zone, { crate::constants::MAX_ZONES }>;
 
 #[doc = "`ClusterUpdate`"]

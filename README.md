@@ -179,7 +179,7 @@ Tab = next plugin, Esc = quit.
 ### Tests and CI
 
 ```sh
-cargo test -p cluster-core --features std
+cargo test -p cluster-core
 cargo test -p graphics-common --features std
 cargo test -p cluster-net
 cargo test -p simulator

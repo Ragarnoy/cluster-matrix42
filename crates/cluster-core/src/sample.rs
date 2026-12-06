@@ -11,13 +11,6 @@ use crate::{empty_cluster, seats};
 
 /// Build the sample layout (F0 populated, the other clusters empty with a message).
 ///
-/// Works with and without the `std` feature. The conversions and pushes are
-/// fallible on the heapless types and infallible on `String`/`Vec`, hence the
-/// std-only allows.
-#[cfg_attr(
-    feature = "std",
-    allow(clippy::unnecessary_fallible_conversions, clippy::let_unit_value)
-)]
 pub fn sample_layout() -> Result<Layout, &'static str> {
     // Helper function to create ClusterString
     fn make_cluster_string(s: &str) -> Result<ClusterString, &'static str> {
