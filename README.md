@@ -220,8 +220,9 @@ writes trigger and why the start order matters. Read it before changing `dma.rs`
   selected cluster with `ClusterRenderer`, and commits.
 - **Core 1** resets and initializes the W6100, brings up `embassy-net` with DHCP, and polls the
   cluster API every 30 s (see Cluster API). It stores each cluster in the shared
-  `RwLock<Layout>` under a short write lock. The WS2812 task blinks a heartbeat and, for now,
-  cycles the selected cluster and flips demo seats.
+  `RwLock<Layout>` under a short write lock. The WS2812 task blinks a heartbeat and cycles the
+  selected cluster every 5 s. With the `demo` feature, `demo_seat_task` also flips a sample
+  seat's status every 50 s.
 - At boot, `cluster_core::sample::sample_layout()` provides a sample layout until the network has
   data. The simulator renders the same layout, and `simulator/assets/layout.json` is generated from
   it (a `cluster-core` test fails if the two drift; regenerate with
