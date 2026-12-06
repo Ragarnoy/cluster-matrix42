@@ -28,6 +28,9 @@ use embassy_rp::spi::{Async, Config as SpiConfig, Spi};
 use embassy_rp::{bind_interrupts, dma};
 use embassy_time::{Delay, Timer};
 use embedded_hal_bus::spi::ExclusiveDevice;
+#[cfg(feature = "tls")]
+use firmware::api::CLUSTER_API_HTTPS_URL;
+use firmware::api::CLUSTER_API_URL;
 use static_cell::StaticCell;
 use {defmt_rtt as _, panic_probe as _};
 
@@ -36,8 +39,8 @@ bind_interrupts!(struct Irqs {
                  dma::InterruptHandler<embassy_rp::peripherals::DMA_CH1>;
 });
 
-// Test configuration
-const TEST_SERVER_URL: &str = "http://example.com"; // Replace with your test server
+// Server URLs come from firmware::api (CLUSTER_API_URL, CLUSTER_API_HTTPS_URL),
+// set at build time.
 const TEST_INTERVAL_SECS: u64 = 30;
 
 /// SPI device the W6100 sits on.
@@ -120,19 +123,31 @@ async fn main(spawner: Spawner) {
     // Wait a bit for network to stabilize
     Timer::after_secs(2).await;
 
-    // Run HTTP tests
-    info!("Starting HTTP tests...");
     static TCP_STATE: StaticCell<TcpClientState<1, 4096, 4096>> = StaticCell::new();
     let tcp = TcpClient::new(stack, TCP_STATE.init(TcpClientState::new()));
     let dns = DnsSocket::new(stack);
-    test_http_client(&tcp, &dns).await;
 
-    // Optional: Run HTTPS tests if TLS feature is enabled
+    // HTTPS test: needs the `tls` feature and CLUSTER_API_HTTPS_URL.
     #[cfg(feature = "tls")]
-    {
-        info!("Starting HTTPS tests...");
-        test_https_client(&tcp, &dns).await;
+    match CLUSTER_API_HTTPS_URL {
+        Some(url) => {
+            info!("Starting HTTPS tests against {}", url);
+            test_https_client(&tcp, &dns, url).await;
+        }
+        None => warn!("CLUSTER_API_HTTPS_URL not set at build time: skipping the HTTPS test"),
     }
+
+    let Some(url) = CLUSTER_API_URL else {
+        warn!(
+            "CLUSTER_API_URL not set at build time: skipping the HTTP tests \
+             (e.g. CLUSTER_API_URL=http://<host>:8080 with tools/mock_cluster_server.py)"
+        );
+        info!("Network test done (DHCP only)");
+        return;
+    };
+
+    info!("Starting HTTP tests against {}", url);
+    test_http_client(&tcp, &dns, url).await;
 
     // Continuous polling loop
     info!(
@@ -142,7 +157,7 @@ async fn main(spawner: Spawner) {
     loop {
         Timer::after_secs(TEST_INTERVAL_SECS).await;
 
-        match poll_cluster_data(&tcp, &dns).await {
+        match poll_cluster_data(&tcp, &dns, url).await {
             Ok(()) => info!("Poll successful"),
             Err(e) => error!("Poll failed: {:?}", e),
         }
@@ -163,11 +178,12 @@ async fn wait_for_config(stack: Stack<'static>) -> embassy_net::StaticConfigV4 {
 async fn test_http_client<T: embedded_nal_async::TcpConnect, D: embedded_nal_async::Dns>(
     tcp: &T,
     dns: &D,
+    url: &str,
 ) {
     info!("=== HTTP Client Test ===");
 
     // Create client configuration
-    let config = match ClientConfig::new(TEST_SERVER_URL) {
+    let config = match ClientConfig::new(url) {
         Ok(cfg) => cfg,
         Err(_) => {
             error!("Failed to create client config (URL too long?)");
@@ -230,6 +246,7 @@ async fn test_http_client<T: embedded_nal_async::TcpConnect, D: embedded_nal_asy
 async fn test_https_client<T: embedded_nal_async::TcpConnect, D: embedded_nal_async::Dns>(
     tcp: &T,
     dns: &D,
+    url: &str,
 ) {
     use cluster_net::tls::{TLS_BUFFER_SIZE, create_tls_config};
 
@@ -242,7 +259,7 @@ async fn test_https_client<T: embedded_nal_async::TcpConnect, D: embedded_nal_as
     let seed = RoscRng.next_u64();
     let tls = create_tls_config(seed, &mut rx_buffer, &mut tx_buffer);
 
-    let config = match ClientConfig::new("https://example.com") {
+    let config = match ClientConfig::new(url) {
         Ok(cfg) => cfg,
         Err(_) => {
             error!("Failed to create HTTPS client config");
@@ -273,8 +290,9 @@ async fn test_https_client<T: embedded_nal_async::TcpConnect, D: embedded_nal_as
 async fn poll_cluster_data<T: embedded_nal_async::TcpConnect, D: embedded_nal_async::Dns>(
     tcp: &T,
     dns: &D,
+    url: &str,
 ) -> Result<(), ()> {
-    let config = ClientConfig::new(TEST_SERVER_URL).map_err(|_| ())?;
+    let config = ClientConfig::new(url).map_err(|_| ())?;
     let mut client: Client<'_, _, _> = Client::new(config, tcp, dns);
 
     let mut buffer = [0u8; 8192];
