@@ -9,6 +9,24 @@ pub const DISPLAY_WIDTH: usize = if cfg!(feature = "size_128x128") {
 
 pub const DISPLAY_HEIGHT: usize = if cfg!(feature = "size_64x32") { 32 } else { 64 };
 
+/// Logical width as seen by drawing code (`Hub75::set_pixel`, `DrawTarget`).
+///
+/// `DISPLAY_WIDTH`/`DISPLAY_HEIGHT` describe the physical scan chain the
+/// framebuffer is laid out for. A 128x128 panel is driven as a 256x64 chain,
+/// so its logical size differs; every other size maps 1:1.
+pub const LOGICAL_WIDTH: usize = if cfg!(feature = "size_128x128") {
+    128
+} else {
+    DISPLAY_WIDTH
+};
+
+/// Logical height as seen by drawing code. See [`LOGICAL_WIDTH`].
+pub const LOGICAL_HEIGHT: usize = if cfg!(feature = "size_128x128") {
+    128
+} else {
+    DISPLAY_HEIGHT
+};
+
 /// Number of rows that need to be addressed (dual-scan panels use half)
 pub const ACTIVE_ROWS: usize = DISPLAY_HEIGHT / 2; // 32 rows (requires 5 address bits)
 
