@@ -44,7 +44,9 @@ jobs:
           cargo hack check --target thumbv8m.main-none-eabihf \
             -p plugin-api -p plugin-host
           cargo hack check --target thumbv8m.main-none-eabihf \
-            -p firmware --features "128"
+            -p firmware --features "panel-128,plugins,tls"
+          cargo hack check --target thumbv8m.main-none-eabihf \
+            -p firmware --features "board-devkit"
       - name: Clippy - host crates
         run: |
           cargo hack clippy --each-feature --no-dev-deps \
@@ -61,7 +63,7 @@ jobs:
           cargo clippy --target thumbv8m.main-none-eabihf \
             -p plugin-host -- -D warnings
           cargo clippy --target thumbv8m.main-none-eabihf \
-            -p firmware --features "128" -- -D warnings
+            -p firmware --features "panel-128,plugins,tls" -- -D warnings
       - name: Build - host crates
         run: |
           cargo build -p graphics-common --release
@@ -78,13 +80,12 @@ jobs:
           cargo build --target thumbv8m.main-none-eabihf --release \
             -p plugin-host
           cargo build --target thumbv8m.main-none-eabihf --release \
-            -p firmware --features "128"
+            -p firmware --features "panel-128,plugins"
       - name: Run tests
         run: |
           cargo test -p simulator
           cargo test -p graphics-common --features std
           cargo test -p cluster-core --features std
-          cargo test -p cluster-net
           cargo test -p cluster-net
       - name: Check binary size
         if: github.event_name == 'pull_request'
@@ -108,20 +109,31 @@ jobs:
             fi
           }
 
+          # The 128x128 panel feature was renamed `128` -> `panel-128`.
+          detect_feature() {
+            if grep -q '^panel-128 *=' firmware/Cargo.toml 2>/dev/null; then
+              echo "panel-128"
+            else
+              echo "128"
+            fi
+          }
+
           build_and_size() {
             local pkg=$1
             local out=$2
+            local feat
+            feat=$(detect_feature)
             if [ -z "$pkg" ]; then
               echo "0" > "$out"
               return
             fi
             cargo build -p "$pkg" --target thumbv8m.main-none-eabihf \
-              --release --bin basic_panel --features "128" || {
+              --release --bin basic_panel --features "$feat" || {
                 echo "0" > "$out"; return;
               }
             cargo size --release --bin basic_panel -p "$pkg" \
               --target thumbv8m.main-none-eabihf \
-              --features "128" -- -A > "$out" || echo "0" > "$out"
+              --features "$feat" -- -A > "$out" || echo "0" > "$out"
           }
 
           # Build current version

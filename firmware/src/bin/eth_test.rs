@@ -40,16 +40,12 @@ bind_interrupts!(struct Irqs {
 const TEST_SERVER_URL: &str = "http://example.com"; // Replace with your test server
 const TEST_INTERVAL_SECS: u64 = 30;
 
+/// SPI device the W6100 sits on.
+type W6100Spi = ExclusiveDevice<Spi<'static, SPI0, Async>, Output<'static>, Delay>;
+type W6100Runner = Runner<'static, W6100, W6100Spi, Input<'static>, Output<'static>>;
+
 #[embassy_executor::task]
-async fn ethernet_task(
-    runner: Runner<
-        'static,
-        W6100,
-        ExclusiveDevice<Spi<'static, SPI0, Async>, Output<'static>, Delay>,
-        Input<'static>,
-        Output<'static>,
-    >,
-) -> ! {
+async fn ethernet_task(runner: W6100Runner) -> ! {
     runner.run().await
 }
 

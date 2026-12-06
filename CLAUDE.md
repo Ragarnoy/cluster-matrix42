@@ -2,7 +2,11 @@
 
 Rust workspace for a HUB75 LED matrix cluster on RP2040/RP2350 (embassy-rp).
 
-Crates: `cluster-core`, `cluster-macros`, `cluster-net`, `graphics-common`, `hub75-driver`.
+Crates (`crates/`): `cluster-core`, `cluster-net`, `graphics-common`, `hub75-driver`, `plugin-api`,
+`plugin-host`. Binaries live in `firmware/src/bin/` (`cluster_matrix`, `basic_panel`, `plugin_test`,
+`eth_test`). Firmware features: one of `panel-128`, `panel-64`, `panel-waveshare-64x32`,
+`board-devkit` (= `panel-128` + driver `devkit_remap`); optional `plugins` (plugin-host and the
+example plugin build) and `tls`.
 
 ## hub75-driver: the DMA control-channel pattern
 
@@ -70,7 +74,7 @@ today, so prefer `set_pixel` (it also applies color order, gamma and `devkit_rem
 Content sizes are fixed by design: the cluster UI canvas
 (`cluster_core::visualization::display::DISPLAY_WIDTH/HEIGHT`) and the plugin framebuffer
 (`plugin_api::DISPLAY_WIDTH/HEIGHT`, part of the C ABI) are both 128x128. `cluster_matrix` and
-`plugin_test` therefore have `required-features = ["128"]` and a compile-time assert that the
+`plugin_test` therefore require `panel-128` (`plugin_test` also `plugins`) and have a compile-time assert that the
 panel's logical size matches.
 
 ## Known issues in hub75-driver (not yet fixed)

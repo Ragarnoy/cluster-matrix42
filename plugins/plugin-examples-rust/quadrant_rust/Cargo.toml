@@ -13,7 +13,7 @@ name = "quadrant_rust"
 path = "src/main.rs"
 
 [dependencies]
-plugin-api = { path = "../../plugin-api" }
+plugin-api = { path = "../../../crates/plugin-api" }
 
 [features]
 default = []

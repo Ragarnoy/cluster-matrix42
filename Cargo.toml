@@ -3,14 +3,12 @@ resolver = "3"
 members = [
     "crates/graphics-common",
     "crates/cluster-core",
-    "crates/cluster-macros",
     "crates/cluster-net",
     "crates/hub75-driver",
     "firmware",
-    "eth-test",
     "simulator",
-    "plugins/plugin-api",
-    "plugins/plugin-host",
+    "crates/plugin-api",
+    "crates/plugin-host",
 ]
 
 [profile.release]
@@ -27,8 +25,8 @@ lto = true
 graphics-common = { path = "crates/graphics-common" }
 cluster-core = { path = "crates/cluster-core" }
 cluster-net = { path = "crates/cluster-net" }
-plugin-api = { path = "plugins/plugin-api" }
-plugin-host = { path = "plugins/plugin-host" }
+plugin-api = { path = "crates/plugin-api" }
+plugin-host = { path = "crates/plugin-host" }
 hub75-driver = { path = "crates/hub75-driver" }
 
 # Embedded dependencies

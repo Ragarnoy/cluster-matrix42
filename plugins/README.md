@@ -5,9 +5,10 @@ A lightweight plugin system for the 128x128 cluster matrix display. Plugins can 
 ## Architecture
 
 ```
-plugins/
+crates/
 ├── plugin-api/          # Core API definitions (Rust + C header)
-├── plugin-host/         # Embedded runtime (loads .bin files)
+└── plugin-host/         # Embedded runtime (loads .bin files)
+plugins/
 ├── plugin-examples-c/   # C plugin examples
 └── plugin-examples-rust/# Rust plugin examples
 ```
@@ -56,7 +57,7 @@ name = "my_plugin"
 path = "src/main.rs"
 
 [dependencies]
-plugin-api = { path = "../../plugin-api" }
+plugin-api = { path = "../../../crates/plugin-api" }
 
 [features]
 default = []
