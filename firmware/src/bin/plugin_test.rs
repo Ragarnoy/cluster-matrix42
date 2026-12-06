@@ -147,7 +147,7 @@ async fn matrix_task(pio: Peri<'static, PIO0>, dma_channels: DmaChannels, pins: 
         let current_time = embassy_time::Instant::now();
         let elapsed = current_time.duration_since(last_time);
         let micros = elapsed.as_micros();
-        let fps = if micros > 0 { 1_000_000 / micros } else { 0 };
+        let fps = 1_000_000u64.checked_div(micros).unwrap_or(0);
         last_time = current_time;
 
         if frame_counter.is_multiple_of(60) {
