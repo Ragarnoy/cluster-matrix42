@@ -126,7 +126,9 @@ impl PluginRuntime {
                 return Err("Plugin API version mismatch");
             }
 
-            // The entry points must land in the code just copied.
+            // The entry points must land in the code just copied, and be Thumb
+            // addresses (bit 0 set): a BLX to an even address takes an
+            // INVSTATE HardFault on Cortex-M.
             let code = base..base + plugin_bytes.len();
             let entry_points = [
                 header.init as usize,
@@ -135,6 +137,9 @@ impl PluginRuntime {
             ];
             if entry_points.iter().any(|&f| !code.contains(&(f & !1))) {
                 return Err("Plugin entry point outside the plugin (wrong link address?)");
+            }
+            if entry_points.iter().any(|&f| f & 1 == 0) {
+                return Err("Plugin entry point is not a Thumb address (bit 0 clear)");
             }
 
             // The code was written through the data bus: complete the writes

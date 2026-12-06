@@ -18,8 +18,10 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Install SDL2 dependencies
-        run: sudo apt-get update && sudo apt-get install -y libsdl2-dev
+      # SDL2 for the simulator; the ARM toolchain builds the plugins that
+      # firmware's `plugins` feature embeds (gcc for C, objcopy for both).
+      - name: Install SDL2 and ARM toolchain
+        run: sudo apt-get update && sudo apt-get install -y libsdl2-dev gcc-arm-none-eabi binutils-arm-none-eabi
           libsdl2-image-dev libsdl2-ttf-dev libsdl2-mixer-dev
       - uses: dtolnay/rust-toolchain@stable
         with:
