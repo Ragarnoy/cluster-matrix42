@@ -142,6 +142,10 @@ If it's unset or empty, the firmware shows the built-in sample layout and logs t
 disabled. The URL must be `http://host[:port][/path]` with no trailing slash. Anything else
 fails to compile; in particular `https://`, because the firmware has no TLS.
 
+`eth_test` reads the same variable for its HTTP tests and skips them (DHCP only) when it is
+unset. Its HTTPS test needs `--features tls` and `CLUSTER_API_HTTPS_URL=https://...`. Both
+URLs are defined and checked in `firmware/src/api.rs`.
+
 The contract (`cluster-net`):
 
 | Request | Response |
@@ -271,5 +275,3 @@ These are work in progress, not settled design:
   `panel-128` (`board-devkit` includes it). With `panel-64`/`panel-waveshare-64x32` only
   `basic_panel` and `eth_test` build, and the `graphics-common` animations are drawn for 128x128
   and get cropped.
-- **`eth_test`'s server URL is hard-coded** (`http://example.com`); edit `TEST_SERVER_URL` in
-  `firmware/src/bin/eth_test.rs` to point it at the mock server.

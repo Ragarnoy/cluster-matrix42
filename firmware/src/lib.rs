@@ -1,5 +1,6 @@
 #![no_std]
 
+pub mod api;
 pub mod board;
 
 use cluster_core::models::Layout;

@@ -32,6 +32,7 @@ use embassy_sync::channel::{Channel, Receiver, Sender};
 use embassy_sync::rwlock::RwLock;
 use embassy_time::{Delay, Duration, Timer, block_for, with_timeout};
 use embedded_hal_bus::spi::ExclusiveDevice;
+use firmware::api::CLUSTER_API_URL;
 use firmware::board::Display;
 use firmware::{CORE1_STACK, EXECUTOR1, LAYOUT, LayoutLock, SELECTED_CLUSTER};
 use static_cell::{ConstStaticCell, StaticCell};
@@ -43,14 +44,6 @@ const _: () = assert!(
         && hub75_driver::LOGICAL_HEIGHT == cluster_core::visualization::DISPLAY_HEIGHT as usize,
     "cluster_matrix needs a panel whose logical size matches the cluster UI canvas"
 );
-
-/// Base URL of the cluster API, set at build time, e.g.
-/// `CLUSTER_API_URL=http://10.0.0.5:8080 cargo run --release --features board-devkit --bin cluster_matrix`.
-/// Unset or empty: the firmware runs on the built-in sample layout and never polls.
-const CLUSTER_API_URL: Option<&str> = match option_env!("CLUSTER_API_URL") {
-    Some(url) if !url.is_empty() => Some(url),
-    _ => None,
-};
 
 // The demo's fake seat changes would fight the server's data.
 #[cfg(feature = "demo")]
@@ -68,31 +61,6 @@ const SOCKET_TIMEOUT: Duration = Duration::from_secs(10);
 /// Upper bound on one cluster fetch (DNS + connect + response), so an unreachable
 /// server fails the request instead of stalling the polling round.
 const FETCH_TIMEOUT: Duration = Duration::from_secs(15);
-
-/// `http://` prefix and no trailing `/` (paths are appended as `/cluster/{id}`).
-const fn is_valid_api_url(url: &str) -> bool {
-    let (url, prefix) = (url.as_bytes(), b"http://");
-    if url.len() <= prefix.len() || url[url.len() - 1] == b'/' {
-        return false;
-    }
-    let mut i = 0;
-    while i < prefix.len() {
-        if url[i] != prefix[i] {
-            return false;
-        }
-        i += 1;
-    }
-    true
-}
-
-// TLS is not wired into the firmware: reject https:// (or a typo) at build time.
-const _: () = if let Some(url) = CLUSTER_API_URL {
-    assert!(
-        is_valid_api_url(url),
-        "CLUSTER_API_URL must look like http://host[:port][/path] with no trailing slash \
-         (the firmware has no TLS)"
-    );
-};
 
 bind_interrupts!(struct Irqs1 {
     PIO1_IRQ_0 => pio::InterruptHandler<PIO1>;
