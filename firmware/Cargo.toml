@@ -65,6 +65,10 @@ name = "eth_test"
 test = false
 bench = false
 
+[build-dependencies]
+# PLUGIN_LOAD_ADDRESS / PLUGIN_MAX_SIZE for the plugin RAM region in memory.x.
+plugin-api = { workspace = true }
+
 [features]
 # Exactly one panel. hub75-driver refuses to build otherwise. The color order
 # and board wiring are picked in `firmware::board` from these features.

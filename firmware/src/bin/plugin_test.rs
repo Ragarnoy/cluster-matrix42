@@ -1,5 +1,6 @@
-//! Test the C plugin loading system on real hardware
-//! This binary loads the embedded plasma plugin and runs it on the LED matrix
+//! Load one of the example plugins (C or Rust) from flash and run it on the
+//! panel. Pick it at build time with `PLUGIN=<name>` (default `bouncing_ball`);
+//! the log lists the available ones.
 
 #![no_std]
 #![no_main]
@@ -18,6 +19,12 @@ use plugin_host::PluginRuntime;
 use {defmt_rtt as _, panic_probe as _};
 
 // Plugins draw into a fixed-size framebuffer (part of the C ABI); the panel must match it.
+/// The plugin to run: `PLUGIN=<name>` at build time.
+const PLUGIN: &str = match option_env!("PLUGIN") {
+    Some(name) if !name.is_empty() => name,
+    _ => "bouncing_ball",
+};
+
 const _: () = assert!(
     LOGICAL_WIDTH == plugin_api::DISPLAY_WIDTH && LOGICAL_HEIGHT == plugin_api::DISPLAY_HEIGHT,
     "plugin_test needs a panel whose logical size matches plugin_api::DISPLAY_WIDTH/HEIGHT"
@@ -64,7 +71,6 @@ async fn matrix_task(mut display: Display) {
         info!("  - {} ({} bytes)", name, bytes.len());
     }
 
-    // Find and load the quadrant plugin
     if plugin_list.is_empty() {
         warn!("No plugins available!");
         loop {
@@ -72,12 +78,13 @@ async fn matrix_task(mut display: Display) {
         }
     }
 
-    // Look for the quadrant plugin
     let plugin_to_load = plugin_list
         .iter()
-        .find(|(name, _)| *name == "bouncing_ball")
-        .or_else(|| plugin_list.first()) // Fallback to first plugin if quadrant not found
-        .unwrap();
+        .find(|(name, _)| *name == PLUGIN)
+        .unwrap_or_else(|| {
+            warn!("Plugin {} not found, loading the first one", PLUGIN);
+            &plugin_list[0]
+        });
 
     let (plugin_name, plugin_bytes) = plugin_to_load;
     info!("Loading plugin: {}", plugin_name);

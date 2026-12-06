@@ -63,7 +63,7 @@ crates/
 firmware/           RP2350 binaries (see below)
 simulator/          embedded-graphics SDL simulator, plus a plugin host for desktop
 plugins/            example plugins, not workspace members
-  plugin-examples-c/     C plugins (+ generated plugin_api.h, plugin.ld)
+  plugin-examples-c/     C plugins (+ plugin_api.h, generated from plugin-api by cbindgen)
   plugin-examples-rust/  Rust plugins (a separate workspace)
 tools/              mock_cluster_server.py: stand-in for the cluster API
 ```
@@ -243,11 +243,16 @@ naming the limit, if one is exceeded.
 
 ### Plugins
 
-Plugins are position-independent binaries with a `PluginHeader` (magic, API version, entry
-points). They draw into a 128x128 RGB565 framebuffer through a C ABI. On hardware,
-`plugin-host` copies a plugin from flash into a 64 KB RAM buffer and relocates its entry points.
-On desktop, `simulator` loads the same plugins as shared libraries. See `plugins/README.md` for
-how to write one in C or Rust.
+Plugins are binaries that start with a `PluginHeader` (magic, API version, entry points). They
+draw into a 128x128 RGB565 framebuffer through a C ABI. On hardware, every plugin (C or Rust)
+is linked to run at `plugin_api::PLUGIN_LOAD_ADDRESS` (0x20070000, the top 64 KB of RAM), and
+`plugin-host` copies it there from flash, zeroes the rest of the region (its `.bss`) and calls
+it in place: no relocation, so globals, pointer tables and Rust statics work. The plugin
+linker script (`crates/plugin-host/build.rs`) and, with the `plugins` feature, the firmware's
+RAM region (`firmware/build.rs`) are both generated from that constant. On desktop,
+`simulator` loads the same plugins as shared libraries. `plugin_test` runs one on the panel:
+`PLUGIN=<name>` at build time (default `bouncing_ball`). See `plugins/README.md` for how to
+write one in C or Rust.
 
 ## Known limitations
 
@@ -255,8 +260,6 @@ These are work in progress, not settled design:
 
 - **No real cluster API server yet.** The firmware has only been exercised against
   `tools/mock_cluster_server.py`.
-- **The demo WS2812 task still writes to the layout.** It flips seat statuses and cycles the
-  selected cluster, which mixes demo changes into real data.
 - **The firmware has no TLS.** `cluster-net`'s `tls` feature compiles, and its helpers now take a
   caller-supplied RNG seed, but certificate verification isn't available (only no-verify or PSK)
   and it's untested against a real server.
@@ -264,8 +267,5 @@ These are work in progress, not settled design:
   `panel-128` (`board-devkit` includes it). With `panel-64`/`panel-waveshare-64x32` only
   `basic_panel` and `eth_test` build, and the `graphics-common` animations are drawn for 128x128
   and get cropped.
-- **Rust plugins can't load on hardware.** They aren't linked with the plugin linker script:
-  the header sits at 0x10104, not 0, and the padded `.bin` (~66 KB) exceeds the loader's 64 KB
-  buffer. The C plugins load fine, and Rust plugins work in the simulator.
 - **`eth_test`'s server URL is hard-coded** (`http://example.com`); edit `TEST_SERVER_URL` in
   `firmware/src/bin/eth_test.rs` to point it at the mock server.

@@ -9,12 +9,15 @@ include!(concat!(env!("OUT_DIR"), "/plugin_includes.rs"));
 
 static PLUGIN_RUNTIME: StaticCell<PluginRuntime> = StaticCell::new();
 
-// 64KB RAM buffer for plugin code (must be 4-byte aligned for ARM execution)
+/// Where plugins run. Plugins are linked to run at `PLUGIN_LOAD_ADDRESS`, so
+/// on the target this buffer must be placed exactly there: the firmware's
+/// `memory.x` (generated with the `plugins` feature) puts the `.plugin`
+/// section at that address, and `load_plugin` checks it.
 #[repr(align(4))]
-struct AlignedBuffer([u8; 65536]);
+struct AlignedBuffer([u8; PLUGIN_MAX_SIZE]);
 
-#[unsafe(link_section = ".bss")]
-static mut PLUGIN_LOAD_BUFFER: AlignedBuffer = AlignedBuffer([0; 65536]);
+#[cfg_attr(target_os = "none", unsafe(link_section = ".plugin"))]
+static mut PLUGIN_LOAD_BUFFER: AlignedBuffer = AlignedBuffer([0; PLUGIN_MAX_SIZE]);
 
 struct LoadedPlugin {
     header: &'static PluginHeader,
@@ -84,100 +87,68 @@ impl PluginRuntime {
         runtime
     }
 
+    /// Copy a plugin binary to `PLUGIN_LOAD_ADDRESS`, zero the rest of the
+    /// region (its `.bss`), check the header and call its `init`.
+    ///
+    /// No relocation: plugins are linked to run at that address.
     pub fn load_plugin(&mut self, plugin_bytes: &'static [u8]) -> Result<(), &'static str> {
         if plugin_bytes.len() < size_of::<PluginHeader>() {
             return Err("Plugin binary too small");
         }
-
-        const BUFFER_SIZE: usize = 65536;
-        if plugin_bytes.len() > BUFFER_SIZE {
+        if plugin_bytes.len() > PLUGIN_MAX_SIZE {
             return Err("Plugin too large for load buffer");
         }
 
-        // Copy from flash to RAM and relocate (plugins are linked at 0x00000000)
+        let base = (&raw const PLUGIN_LOAD_BUFFER).cast::<u8>() as usize;
+        if base != PLUGIN_LOAD_ADDRESS {
+            return Err("Plugin buffer is not at PLUGIN_LOAD_ADDRESS (check memory.x)");
+        }
+
+        // Replacing the code under a running plugin would be unsound.
+        self.unload_plugin();
+
         unsafe {
             let buffer_ptr = addr_of_mut!(PLUGIN_LOAD_BUFFER.0).cast::<u8>();
-
             core::ptr::copy_nonoverlapping(plugin_bytes.as_ptr(), buffer_ptr, plugin_bytes.len());
-
-            // Zero remaining buffer space for .bss section (uninitialized data)
-            // This ensures all static/global variables are properly zeroed regardless of actual BSS size
-            let bss_start = plugin_bytes.len();
-            let remaining_size = BUFFER_SIZE - bss_start;
-            core::ptr::write_bytes(buffer_ptr.add(bss_start), 0, remaining_size);
+            // The rest of the region holds the plugin's .bss.
+            core::ptr::write_bytes(
+                buffer_ptr.add(plugin_bytes.len()),
+                0,
+                PLUGIN_MAX_SIZE - plugin_bytes.len(),
+            );
 
             let header = &*(addr_of!(PLUGIN_LOAD_BUFFER.0).cast::<PluginHeader>());
 
             if header.magic != PLUGIN_MAGIC {
                 return Err("Invalid plugin magic number");
             }
-
             if header.api_version != PLUGIN_API_VERSION {
                 return Err("Plugin API version mismatch");
             }
 
-            // Relocate function pointers from 0x00000000 to buffer address
-            let base_addr = addr_of!(PLUGIN_LOAD_BUFFER.0).cast::<u8>() as usize;
-
-            // ARM Thumb bit (bit 0) must be preserved during relocation
-            let init_offset = header.init as usize;
-            let update_offset = header.update as usize;
-            let cleanup_offset = header.cleanup as usize;
-
-            #[cfg(feature = "defmt")]
-            {
-                defmt::debug!("Plugin relocation:");
-                defmt::debug!("  Base address: {:#x}", base_addr);
-                defmt::debug!(
-                    "  Init offset: {:#x} -> {:#x}",
-                    init_offset,
-                    base_addr + init_offset
-                );
-                defmt::debug!(
-                    "  Update offset: {:#x} -> {:#x}",
-                    update_offset,
-                    base_addr + update_offset
-                );
-                defmt::debug!(
-                    "  Cleanup offset: {:#x} -> {:#x}",
-                    cleanup_offset,
-                    base_addr + cleanup_offset
-                );
+            // The entry points must land in the code just copied.
+            let code = base..base + plugin_bytes.len();
+            let entry_points = [
+                header.init as usize,
+                header.update as usize,
+                header.cleanup as usize,
+            ];
+            if entry_points.iter().any(|&f| !code.contains(&(f & !1))) {
+                return Err("Plugin entry point outside the plugin (wrong link address?)");
             }
 
-            let relocated_header = PluginHeader {
-                magic: header.magic,
-                api_version: header.api_version,
-                name: header.name,
-                init: core::mem::transmute::<usize, unsafe extern "C" fn(*const PluginAPI) -> i32>(
-                    base_addr + init_offset,
-                ),
-                update: core::mem::transmute::<usize, unsafe extern "C" fn(*const PluginAPI, u32)>(
-                    base_addr + update_offset,
-                ),
-                cleanup: core::mem::transmute::<usize, unsafe extern "C" fn()>(
-                    base_addr + cleanup_offset,
-                ),
-            };
-
-            core::ptr::write(
-                addr_of_mut!(PLUGIN_LOAD_BUFFER.0).cast::<PluginHeader>(),
-                relocated_header,
-            );
-
-            // Sync caches for executable code
+            // The code was written through the data bus: complete the writes
+            // and flush the pipeline before executing it.
             #[cfg(target_arch = "arm")]
             {
                 core::arch::asm!("dsb");
                 core::arch::asm!("isb");
             }
 
-            let final_header = &*(addr_of!(PLUGIN_LOAD_BUFFER.0).cast::<PluginHeader>());
-
             #[cfg(feature = "defmt")]
-            defmt::debug!("Calling plugin init at {:#x}", final_header.init as usize);
+            defmt::debug!("Calling plugin init at {:#x}", header.init as usize);
 
-            let result = (final_header.init)(&raw const self.api);
+            let result = (header.init)(&raw const self.api);
 
             #[cfg(feature = "defmt")]
             defmt::debug!("Plugin init returned: {}", result);
@@ -188,16 +159,13 @@ impl PluginRuntime {
 
             let name = {
                 let mut len = 0;
-                while len < 32 && final_header.name[len] != 0 {
+                while len < 32 && header.name[len] != 0 {
                     len += 1;
                 }
-                core::str::from_utf8(&final_header.name[..len]).unwrap_or("invalid string")
+                core::str::from_utf8(&header.name[..len]).unwrap_or("invalid string")
             };
 
-            self.current_plugin = Some(LoadedPlugin {
-                header: final_header,
-                name,
-            });
+            self.current_plugin = Some(LoadedPlugin { header, name });
         }
 
         Ok(())
