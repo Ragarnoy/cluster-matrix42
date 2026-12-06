@@ -73,11 +73,11 @@ pub use dma::{DmaStatus, Hub75DmaChannels};
 use embassy_rp::peripherals::{DMA_CH0, DMA_CH1, DMA_CH2, DMA_CH3, PIO0};
 use embassy_rp::pio::{InterruptHandler, PioPin};
 use embassy_rp::{Peri, bind_interrupts};
-use embedded_graphics_core::prelude::{Point, RgbColor};
+use embedded_graphics_core::prelude::RgbColor;
 use embedded_graphics_core::{
     Pixel,
     draw_target::DrawTarget,
-    geometry::{OriginDimensions, Size},
+    geometry::{Dimensions, OriginDimensions, Size},
     pixelcolor::Rgb565,
 };
 pub use memory::DisplayMemory;
@@ -96,18 +96,12 @@ bind_interrupts!(struct Irqs {
 /// - Double buffering enables smooth animations
 /// - Binary Color Modulation provides smooth color gradients
 pub struct Hub75<'d> {
+    /// Chained DMA refresh loop. Declared first so it is dropped (and the
+    /// channels stopped) before the state machines it feeds.
+    _dma: Hub75DmaChannels<'d>,
+
     /// PIO state machines for Hub75 control
     _state_machines: Hub75StateMachines<'d>,
-
-    /// DMA channels (stored but consumed during setup)
-    #[allow(dead_code)]
-    dma_fb: Peri<'d, DMA_CH0>,
-    #[allow(dead_code)]
-    dma_fb_loop: Peri<'d, DMA_CH1>,
-    #[allow(dead_code)]
-    dma_oe: Peri<'d, DMA_CH2>,
-    #[allow(dead_code)]
-    dma_oe_loop: Peri<'d, DMA_CH3>,
 
     /// Display memory with double buffering
     memory: &'static mut DisplayMemory,
@@ -175,32 +169,30 @@ impl<'d> Hub75<'d> {
         // Start the state machines
         state_machines.start();
 
-        // Create driver instance
-        let driver = Self {
-            _state_machines: state_machines,
-            dma_fb: dma_channels.0,
-            dma_fb_loop: dma_channels.1,
-            dma_oe: dma_channels.2,
-            dma_oe_loop: dma_channels.3,
-            memory,
-            brightness: 255, // Full brightness by default
-        };
-
         info!("Initializing Hub75 DMA channels...");
 
-        // Setup DMA after driver creation
-        driver.setup_dma();
-        driver
+        // Safety: `memory` is `'static` and owned by the returned driver, so it
+        // outlives the DMA loop; its pointers were initialised above.
+        let dma = unsafe { Hub75DmaChannels::new(dma_channels, memory) };
+
+        Self {
+            _dma: dma,
+            _state_machines: state_machines,
+            memory,
+            brightness: 255, // Full brightness by default
+        }
     }
 
-    /// Set a pixel color (non-blocking)
+    /// Set a pixel color in the draw buffer (non-blocking)
     ///
-    /// # Arguments
-    /// * `x` - X coordinate (0 to 63)
-    /// * `y` - Y coordinate (0 to 63)
-    /// * `color` - RGB565 color value
+    /// Coordinates are logical: `0..LOGICAL_WIDTH` x `0..LOGICAL_HEIGHT`, the
+    /// same space as the [`DrawTarget`] impl. Out-of-range pixels are ignored.
     pub fn set_pixel(&mut self, x: usize, y: usize, color: Rgb565) {
-        self.memory.set_pixel(x, y, color, self.brightness);
+        if x >= LOGICAL_WIDTH || y >= LOGICAL_HEIGHT {
+            return;
+        }
+        let (px, py) = logical_to_physical(x, y);
+        self.memory.set_pixel(px, py, color, self.brightness);
     }
 
     /// Commit the current drawing buffer
@@ -259,9 +251,13 @@ impl<'d> Hub75<'d> {
     pub fn draw_test_pattern(&mut self) {
         self.clear();
 
-        for y in 0..DISPLAY_HEIGHT {
-            for x in 0..DISPLAY_WIDTH {
-                let color = match (x / (DISPLAY_WIDTH / 4), y / (DISPLAY_HEIGHT / 4)) {
+        const QW: usize = LOGICAL_WIDTH / 4;
+        const QH: usize = LOGICAL_HEIGHT / 4;
+        const HALF: usize = LOGICAL_HEIGHT / 2;
+
+        for y in 0..LOGICAL_HEIGHT {
+            for x in 0..LOGICAL_WIDTH {
+                let color = match (x / QW, y / QH) {
                     (0, 0) => Rgb565::RED,
                     (1, 0) => Rgb565::GREEN,
                     (2, 0) => Rgb565::BLUE,
@@ -271,10 +267,10 @@ impl<'d> Hub75<'d> {
                     (2, 1) => Rgb565::YELLOW,
                     (3, 1) => Rgb565::new(31, 31, 0), // Orange
                     _ => {
-                        // Gradient in bottom half
-                        let r = (x * 31 / (DISPLAY_WIDTH - 1)) as u8;
+                        // Gradient in bottom half (y >= HALF here)
+                        let r = (x * 31 / (LOGICAL_WIDTH - 1)) as u8;
                         let g = 31;
-                        let b = ((y - 32) * 31 / 31) as u8;
+                        let b = ((y - HALF) * 31 / (HALF - 1)) as u8;
                         Rgb565::new(r, g, b)
                     }
                 };
@@ -296,114 +292,12 @@ impl<'d> Hub75<'d> {
             ch2_trans_count: dma.ch(2).trans_count().read().0,
         }
     }
-
-    /// Setup DMA channels (CRITICAL: matches original exactly)
-    fn setup_dma(&self) {
-        use embassy_rp::pac::dma::regs::{ChTransCount, CtrlTrig};
-        use embassy_rp::pac::dma::vals::{DataSize, TreqSel};
-
-        let dma = embassy_rp::pac::DMA;
-
-        // Correct DREQ values for PIO0
-        let data_dreq = 0; // PIO0_TX0
-        let oe_dreq = 2; // PIO0_TX2
-
-        // Get proper FIFO addresses using the PAC
-        let pio0 = embassy_rp::pac::PIO0;
-        let data_fifo_addr = pio0.txf(0).as_ptr() as u32; // TX FIFO for SM0
-        let oe_fifo_addr = pio0.txf(2).as_ptr() as u32; // TX FIFO for SM2
-
-        let mut ch0_ctrl = CtrlTrig(0);
-        ch0_ctrl.set_incr_read(true);
-        ch0_ctrl.set_incr_write(false);
-        ch0_ctrl.set_data_size(DataSize::SIZE_WORD);
-        ch0_ctrl.set_treq_sel(TreqSel::from_bits(data_dreq));
-        ch0_ctrl.set_chain_to(1);
-        ch0_ctrl.set_irq_quiet(true);
-        ch0_ctrl.set_en(true); // Enable yet !
-        // Channel 0: Transfer framebuffer data to data_sm
-        dma.ch(0).al1_ctrl().write_value(ch0_ctrl.0);
-
-        dma.ch(0).read_addr().write_value(self.memory.fb_ptr as u32);
-        dma.ch(0)
-            .trans_count()
-            .write_value(ChTransCount((FRAME_SIZE / 4) as u32));
-        dma.ch(0).write_addr().write_value(data_fifo_addr);
-
-        let mut ch1_ctrl = CtrlTrig(0);
-        ch1_ctrl.set_incr_read(false);
-        ch1_ctrl.set_incr_write(false);
-        ch1_ctrl.set_data_size(DataSize::SIZE_WORD);
-        ch1_ctrl.set_treq_sel(TreqSel::PERMANENT);
-        ch1_ctrl.set_chain_to(0);
-        ch1_ctrl.set_irq_quiet(true);
-        ch1_ctrl.set_en(false); // Don't enable yet
-        // Channel 1: Reset channel 0's read address
-        dma.ch(1).al1_ctrl().write_value(ch1_ctrl.0);
-
-        // DMA channel 1 needs to read the current value of fb_ptr to reset channel 0's read address
-        // Safety: fb_ptr is part of 'static memory and won't move. The DMA will only read this address.
-        let fb_ptr_addr = (&raw const self.memory.fb_ptr) as u32;
-        dma.ch(1).read_addr().write_value(fb_ptr_addr);
-        dma.ch(1)
-            .write_addr()
-            .write_value(dma.ch(0).read_addr().as_ptr() as u32);
-        dma.ch(1).trans_count().write_value(ChTransCount(1));
-
-        let mut ch2_ctrl = CtrlTrig(0);
-        ch2_ctrl.set_incr_read(true);
-        ch2_ctrl.set_incr_write(false);
-        ch2_ctrl.set_data_size(DataSize::SIZE_WORD);
-        ch2_ctrl.set_treq_sel(TreqSel::from_bits(oe_dreq));
-        ch2_ctrl.set_chain_to(3);
-        ch2_ctrl.set_irq_quiet(true);
-        ch2_ctrl.set_en(false); // Don't enable yet
-
-        // Channel 2: Transfer delay values to oe_sm
-        dma.ch(2).al1_ctrl().write_value(ch2_ctrl.0);
-
-        dma.ch(2)
-            .read_addr()
-            .write_value(self.memory.delays.as_ptr() as u32);
-        dma.ch(2).write_addr().write_value(oe_fifo_addr);
-        dma.ch(2)
-            .trans_count()
-            .write_value(ChTransCount(COLOR_BITS as u32));
-
-        // Channel 3: Reset channel 2's read address
-        let mut ch3_ctrl = CtrlTrig(0);
-        ch3_ctrl.set_incr_read(false);
-        ch3_ctrl.set_incr_write(false);
-        ch3_ctrl.set_data_size(DataSize::SIZE_WORD);
-        ch3_ctrl.set_treq_sel(TreqSel::PERMANENT);
-        ch3_ctrl.set_chain_to(2);
-        ch3_ctrl.set_irq_quiet(true);
-        ch3_ctrl.set_en(false); // Don't enable yet
-        // Channel 3: Reset channel 2's read address
-        dma.ch(3).al1_ctrl().write_value(ch3_ctrl.0);
-
-        // DMA channel 3 needs to read the current value of delay_ptr to reset channel 2's read address
-        // Safety: delay_ptr is part of 'static memory and won't move. The DMA will only read this address.
-        let delay_ptr_addr = (&raw const self.memory.delay_ptr) as u32;
-        dma.ch(3).read_addr().write_value(delay_ptr_addr);
-        dma.ch(3)
-            .write_addr()
-            .write_value(dma.ch(2).read_addr().as_ptr() as u32);
-        dma.ch(3).trans_count().write_value(ChTransCount(1));
-
-        // Enable all channels
-        dma.ch(1).ctrl_trig().modify(|w| w.set_en(true));
-        dma.ch(3).ctrl_trig().modify(|w| w.set_en(true));
-
-        dma.ch(0).ctrl_trig().modify(|w| w.set_en(true));
-        dma.ch(2).ctrl_trig().modify(|w| w.set_en(true));
-    }
 }
 
 // Implement embedded-graphics traits for easy integration
 impl OriginDimensions for Hub75<'_> {
     fn size(&self) -> Size {
-        Size::new(DISPLAY_WIDTH as u32, DISPLAY_HEIGHT as u32)
+        Size::new(LOGICAL_WIDTH as u32, LOGICAL_HEIGHT as u32)
     }
 }
 
@@ -415,24 +309,34 @@ impl DrawTarget for Hub75<'_> {
     where
         I: IntoIterator<Item = Pixel<Self::Color>>,
     {
-        for Pixel(mut point, color) in pixels {
-            #[cfg(feature = "size_128x128")]
-            {
-                if point.x >= 128 || point.y >= 128 || point.y < 0 || point.x < 0 {
-                    continue;
-                }
-                coord_transfer(&mut point);
+        for Pixel(point, color) in pixels {
+            if point.x < 0 || point.y < 0 {
+                continue;
             }
             self.set_pixel(point.x as usize, point.y as usize, color);
         }
         Ok(())
     }
+
+    fn clear(&mut self, color: Self::Color) -> Result<(), Self::Error> {
+        if color == Rgb565::BLACK {
+            // Black encodes as all-zero bit planes (GAMMA8[0] == 0).
+            self.memory.clear();
+            Ok(())
+        } else {
+            self.fill_solid(&self.bounding_box(), color)
+        }
+    }
 }
 
-const fn coord_transfer(point: &mut Point) {
-    if point.y < 64 {
-        point.x += 128;
+/// Map logical drawing coordinates onto the physical scan chain.
+///
+/// A 128x128 panel is driven as a 256x64 chain: logical rows 0..64 land on
+/// physical columns 128..256, rows 64..128 on columns 0..128. Other sizes map 1:1.
+const fn logical_to_physical(x: usize, y: usize) -> (usize, usize) {
+    if cfg!(feature = "size_128x128") {
+        if y < 64 { (x + 128, y) } else { (x, y - 64) }
     } else {
-        point.y -= 64;
+        (x, y)
     }
 }

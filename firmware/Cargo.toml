@@ -48,11 +48,15 @@ bench = false
 name = "cluster_matrix"
 test = false
 bench = false
+# Laid out for a 128x128 canvas (also enabled by `devkit`).
+required-features = ["128"]
 
 [[bin]]
 name = "plugin_test"
 test = false
 bench = false
+# Laid out for a 128x128 canvas (also enabled by `devkit`).
+required-features = ["128"]
 
 [features]
 waveshare = ["hub75-driver/waveshare_64x32"]

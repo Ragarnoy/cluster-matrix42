@@ -1,0 +1,207 @@
+# cluster-matrix
+
+Firmware and tooling for a HUB75 RGB LED matrix that shows live seat occupancy of computer
+clusters. It runs on an RP2350B with [Embassy](https://embassy.dev), fetches cluster data over
+Ethernet (WIZnet W6100), and renders it with
+[embedded-graphics](https://github.com/embedded-graphics/embedded-graphics). The same rendering
+code runs in a desktop simulator.
+
+```
+┌──────────────── RP2350B ─────────────────┐
+│ Core 0                  Core 1           │
+│  display_task           ws2812_task      │
+│   ClusterRenderer        ethernet tasks  │──SPI──▶ W6100 ──▶ cluster API (JSON)
+│   └▶ Hub75 (draw buf)    network_poll    │
+│        │ commit()          │ write lock  │
+│        ▼                   ▼             │
+│   DisplayMemory ◀── RwLock<Layout> ──────│
+│        │ DMA CH0-3 (no CPU)              │
+│        ▼                                 │
+│   PIO0: data / row / OE state machines ──│──▶ HUB75 panel
+└──────────────────────────────────────────┘
+```
+
+## Hardware
+
+- **MCU:** RP2350B (`rp235xb`, the 48-GPIO package; the W6100 SPI pins and the WS2812 are above
+  GPIO29). `cluster_matrix` and `basic_panel` clock from ROSC (`ClockConfig::rosc()`), a
+  deliberate choice for the current boards. `plugin_test` uses the default clock config.
+- **Panel:** HUB75, one of 128x128 (GBR order, driven as a 256x64 scan chain), 64x64 (GBR) or
+  64x32 (RGB, Waveshare).
+- **Ethernet:** WIZnet W6100 over SPI.
+- **Status LED:** one WS2812.
+
+### Pin map (`firmware`)
+
+| Signal | GPIO | Notes |
+|---|---|---|
+| R1 G1 B1 | 0 1 2 | top half |
+| R2 G2 B2 | 3 4 5 | bottom half |
+| A B C D E | 6 7 8 9 10 | row address |
+| CLK / LAT | 11 / 12 | swapped (12 / 11) with the `devkit` feature |
+| OE | 13 | active low |
+| W6100 CS / SCK / MOSI / MISO | 33 / 34 / 35 / 36 | SPI0 |
+| W6100 INT / RST | 28 / 29 | |
+| WS2812 | 39 | PIO1 |
+
+The devkit PCB also rotates the address lines and swaps G/B through its level shifter. The
+`devkit_remap` feature corrects both in the driver's pixel path.
+
+`eth-test` uses its own wiring (SPI0 on GPIO 16-19, RST 20, INT 21). See `eth-test/README.md`.
+
+## Repository layout
+
+```
+crates/
+  hub75-driver/     PIO + chained-DMA HUB75 driver (embassy-rp, no_std)
+  cluster-core/     data model (Layout, Cluster, Seat), layout macros, ClusterRenderer
+  cluster-net/      no_std REST client (reqwless) for the cluster API
+  graphics-common/  standalone animations (stars, 42 logo, arrows, quadrants)
+  cluster-macros/   proc-macro: Layout from JSON at compile time (currently unused)
+firmware/           RP2350 binaries (see below)
+simulator/          embedded-graphics SDL simulator, plus a plugin host for desktop
+plugins/
+  plugin-api/       C ABI shared by plugins and hosts (cbindgen generates the C header)
+  plugin-host/      embedded plugin loader; build.rs compiles the example plugins
+  plugin-examples-c/, plugin-examples-rust/   example plugins (the Rust ones are a separate workspace)
+eth-test/           standalone W6100 + cluster-net hardware test
+```
+
+### Firmware binaries
+
+| Binary | What it does |
+|---|---|
+| `cluster_matrix` | Production firmware: cluster view on core 0, Ethernet + polling + WS2812 on core 1 (needs `128`) |
+| `basic_panel` | Panel bring-up with `graphics-common` animations |
+| `plugin_test` | Loads a plugin from flash into RAM and runs it on the panel (needs `128`) |
+| `w6100_probe` | W6100 SPI bring-up probe (on branch `wip/w6100-probe`) |
+
+## Building
+
+### Prerequisites
+
+- Rust stable with the `thumbv8m.main-none-eabihf` target (`firmware/rust-toolchain.toml` adds it)
+- [`probe-rs`](https://probe.rs) to flash and view `defmt` logs
+- `arm-none-eabi-gcc`, `-ld` and `-objcopy` to build the C plugins. Without them `plugin-host`
+  skips the C plugins with a warning.
+- SDL2 development libraries for the simulator (`libsdl2-dev` on Debian/Ubuntu)
+
+### Panel selection (cargo features)
+
+Select exactly one panel when building `firmware`:
+
+| Feature | Panel | Driver features |
+|---|---|---|
+| `128` | 128x128, GBR | `hub75-driver/gbr_128x128` |
+| `devkit` | 128x128 on the devkit PCB | `128` + `devkit_remap` |
+| `64` | 64x64, GBR | `hub75-driver/gbr_64x64` |
+| `waveshare` | 64x32, RGB | `hub75-driver/waveshare_64x32` |
+
+`hub75-driver` refuses to compile without exactly one `size_*` and one `color_*` feature.
+
+### Flash and run
+
+Run from `firmware/`. Its `.cargo/config.toml` sets the target and the `probe-rs` runner.
+
+```sh
+cd firmware
+cargo run --release --features devkit --bin cluster_matrix
+cargo run --release --features 128    --bin basic_panel
+```
+
+Logs come over RTT via `defmt`. `DEFMT_LOG=debug` is the default.
+
+> Don't set `CARGO_TARGET_DIR` for firmware builds. `plugin-host/build.rs` runs a nested
+> `cargo build` that then waits on the parent's build lock forever.
+
+### Simulator
+
+```sh
+cargo run -p simulator --example cluster_sim   # cluster view
+cargo run -p simulator --example stars         # graphics-common animations
+cargo run -p simulator --example forty_two
+cargo run -p simulator --example plugin_sim --features plugin
+```
+
+`plugin_sim` controls: arrow keys = D-pad, Z/X = A/B, Enter = Start, Backspace = Select,
+Tab = next plugin, Esc = quit.
+
+### Tests and CI
+
+```sh
+cargo test -p cluster-core --features std
+cargo test -p graphics-common --features std
+cargo test -p simulator
+```
+
+`.github/workflows/minimal-ci.yml` runs on pushes to `master` and on pull requests. It runs
+`fmt`, `cargo hack check` and `clippy -D warnings` on host and embedded crates, release builds,
+and the tests above. It excludes the `tls` feature (see Known limitations).
+
+## How it works
+
+### Display driver (`hub75-driver`)
+
+- **PIO0** runs three state machines: pixel data shift-out, row addressing and latching, and the
+  output-enable pulse width.
+- **Binary code modulation:** each row is sent as 8 bit planes. The OE state machine holds plane
+  *n* on for `2^n x BCM_BRIGHTNESS` cycles, which gives 8 bits per channel with a gamma LUT.
+- **Chained DMA, no CPU:** CH0 streams the framebuffer into the data SM. When it finishes, it
+  chains to CH1, which copies the current `fb_ptr` into CH0's read address and chains back. CH2
+  and CH3 do the same with the BCM delay table. The panel refreshes forever with no interrupts.
+- **Double buffering:** draw into the back buffer, then `commit()` swaps `fb_ptr`. `commit()`
+  waits until DMA has moved onto the new buffer before clearing the old one. That takes up to one
+  scan (about 3 ms at 128x128).
+- **Coordinates:** drawing uses logical coordinates (`LOGICAL_WIDTH` x `LOGICAL_HEIGHT`, 128x128
+  on the big panel). The driver maps them onto the physical scan chain (`DISPLAY_WIDTH` x
+  `DISPLAY_HEIGHT`, 256x64).
+
+`CLAUDE.md` documents the DMA control-channel pattern in detail, including which register
+writes trigger and why the start order matters. Read it before changing `dma.rs`.
+
+### Application (`firmware/src/bin/cluster_matrix.rs`)
+
+- **Core 0** runs only `display_task`. Each frame it reads the shared `Layout`, renders the
+  selected cluster with `ClusterRenderer`, and commits.
+- **Core 1** resets and initializes the W6100, brings up `embassy-net` with DHCP, and polls the
+  cluster API every 30 s, writing the result into the shared `RwLock<Layout>`. The WS2812 task
+  blinks a heartbeat and, for now, cycles the selected cluster and flips demo seats.
+- At boot, `firmware/src/helpers.rs` provides a sample layout until the network has data.
+
+### Data model (`cluster-core`)
+
+`Layout` holds the six clusters (`f0`, `f1`, `f1b`, `f2`, `f4`, `f6`). Each `Cluster` has seats
+(id, kind, status, x/y), zones, attributes and a message of the day. Without `std` the
+collections are fixed-capacity `heapless` types (270 seats per cluster, 4 zones, 128-character
+message). With `std` they are `Vec`/`String`. Macros (`seat!`, `seats!`, `zone!`, `cluster!`,
+`empty_cluster!`, `layout!`, `extend_seats!`) build layouts in code.
+
+### Plugins
+
+Plugins are position-independent binaries with a `PluginHeader` (magic, API version, entry
+points). They draw into a 128x128 RGB565 framebuffer through a C ABI. On hardware,
+`plugin-host` copies a plugin from flash into a 64 KB RAM buffer and relocates its entry points.
+On desktop, `simulator` loads the same plugins as shared libraries. See `plugins/README.md` for
+how to write one in C or Rust.
+
+## Known limitations
+
+These are work in progress, not settled design:
+
+- **Network polling is a placeholder.** The URL is hard-coded to `https://example.com` without
+  TLS. The full `/layout` response is fetched into an 8 KB buffer, which is probably too small
+  for real data.
+- **`tls` doesn't compile.** `embedded-tls` 0.18 uses `der`'s heapless types without enabling
+  that feature (CI excludes `tls`).
+- **The cluster UI and plugins are 128x128 only.** `cluster_matrix` and `plugin_test` require the
+  `128` feature (`devkit` includes it). With `64`/`waveshare` only `basic_panel` builds, and the
+  `graphics-common` animations are drawn for 128x128 and get cropped.
+- **Embassy follows git HEAD** (pinned only by `Cargo.lock`).
+- **`commit()` busy-waits** up to one scan and blocks the core-0 executor.
+- **Firmware clippy fails** on `master` with three `manual checked division` errors (FPS
+  calculation).
+- **Rust plugins can't load on hardware.** They aren't linked with the plugin linker script:
+  the header sits at 0x10104, not 0, and the padded `.bin` (~66 KB) exceeds the loader's 64 KB
+  buffer. The C plugins load fine, and Rust plugins work in the simulator.
+- **`eth-test/README.md` is out of date.** It describes a reqwless 0.13 compatibility layer that
+  no longer exists.

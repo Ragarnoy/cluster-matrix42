@@ -3,6 +3,7 @@
 use crate::config::*;
 use crate::lut::GAMMA8;
 use core::mem::MaybeUninit;
+use core::sync::atomic::{Ordering, compiler_fence};
 use embedded_graphics_core::pixelcolor::Rgb565;
 use embedded_graphics_core::prelude::RgbColor;
 
@@ -12,6 +13,12 @@ use embedded_graphics_core::prelude::RgbColor;
 /// - Data is arranged as \[row]\[bit_plane]\[column]
 /// - Each byte contains packed RGB data for 2 pixels (top/bottom half)
 /// - Double buffering allows drawing while previous frame displays
+///
+/// `repr(C, align(4))` is load-bearing: DMA CH0 reads the framebuffers with
+/// word-sized transfers, so `fb0` (offset 0) and `fb1` (offset `FRAME_SIZE`)
+/// must be 4-byte aligned. With `repr(Rust)` the field order, and so the
+/// alignment, is unspecified.
+#[repr(C, align(4))]
 pub struct DisplayMemory {
     /// Primary framebuffer
     pub fb0: [u8; FRAME_SIZE],
@@ -31,6 +38,12 @@ pub struct DisplayMemory {
     /// Which buffer is currently active (false = fb0, true = fb1)
     current_buffer: bool,
 }
+
+// fb1 starts at offset FRAME_SIZE, so word alignment needs a multiple of 4.
+const _: () = assert!(
+    FRAME_SIZE.is_multiple_of(4),
+    "FRAME_SIZE must be a multiple of 4 for word DMA"
+);
 
 impl Default for DisplayMemory {
     fn default() -> Self {
@@ -98,19 +111,25 @@ impl DisplayMemory {
         // Switch buffers
         self.current_buffer = !self.current_buffer;
 
-        // Update pointer for DMA to read from newly committed buffer
-        self.fb_ptr = if self.current_buffer {
+        // Publish the newly committed buffer to DMA CH1. The fence keeps every
+        // pixel write above ordered before the pointer store, and the volatile
+        // write guarantees the store is emitted: the compiler cannot see the
+        // hardware reading `fb_ptr`.
+        let new_ptr = if self.current_buffer {
             self.fb1.as_mut_ptr()
         } else {
             self.fb0.as_mut_ptr()
         };
+        compiler_fence(Ordering::Release);
+        // Safety: `fb_ptr` is a valid, aligned field of `self`.
+        unsafe { core::ptr::write_volatile(&raw mut self.fb_ptr, new_ptr) };
 
         // Wait until CH0 is actually reading from the new buffer before
         // touching the old one. Skipped when CH0 isn't enabled yet so that
         // commit() stays safe to call before the driver starts.
         let dma = embassy_rp::pac::DMA;
         if dma.ch(0).ctrl_trig().read().en() {
-            let new_start = self.fb_ptr as u32;
+            let new_start = new_ptr as u32;
             let new_end = new_start + FRAME_SIZE as u32;
             loop {
                 let addr = dma.ch(0).read_addr().read();
@@ -274,6 +293,8 @@ impl DisplayMemory {
     }
 }
 
-// Safety: DisplayMemory contains only plain data and atomic operations
+// Safety: the raw pointers only ever point into this same struct, and all
+// mutation goes through `&mut self`. The DMA engine reads concurrently, which
+// is why `commit` publishes `fb_ptr` with a volatile write after a fence.
 unsafe impl Send for DisplayMemory {}
 unsafe impl Sync for DisplayMemory {}

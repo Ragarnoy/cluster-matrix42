@@ -38,6 +38,14 @@ use hub75_driver::{DisplayMemory, Hub75};
 use static_cell::StaticCell;
 use {defmt_rtt as _, panic_probe as _};
 
+// The cluster UI is laid out for a fixed canvas; the panel's logical size must match it.
+const _: () = assert!(
+    hub75_driver::LOGICAL_WIDTH == cluster_core::visualization::display::DISPLAY_WIDTH as usize
+        && hub75_driver::LOGICAL_HEIGHT
+            == cluster_core::visualization::display::DISPLAY_HEIGHT as usize,
+    "cluster_matrix needs a panel whose logical size matches the cluster UI canvas"
+);
+
 bind_interrupts!(struct Irqs1 {
     PIO1_IRQ_0 => pio::InterruptHandler<PIO1>;
     DMA_IRQ_0 => dma::InterruptHandler<DMA_CH4>,
@@ -181,7 +189,7 @@ async fn display_task(
         let current_time = embassy_time::Instant::now();
         let elapsed = current_time.duration_since(last_time);
         let micros = elapsed.as_micros();
-        let fps = if micros > 0 { 1_000_000 / micros } else { 0 };
+        let fps = 1_000_000u64.checked_div(micros).unwrap_or(0);
         last_time = current_time;
 
         if frame_counter.is_multiple_of(60) {
@@ -228,16 +236,12 @@ async fn display_task(
 // Ethernet + network polling (Core 1)
 // ---------------------------------------------------------------------------
 
+/// SPI device the W6100 sits on.
+type W6100Spi = ExclusiveDevice<Spi<'static, SPI0, Async>, Output<'static>, Delay>;
+type W6100Runner = Runner<'static, W6100, W6100Spi, Input<'static>, Output<'static>>;
+
 #[embassy_executor::task]
-async fn ethernet_task(
-    runner: Runner<
-        'static,
-        W6100,
-        ExclusiveDevice<Spi<'static, SPI0, Async>, Output<'static>, Delay>,
-        Input<'static>,
-        Output<'static>,
-    >,
-) -> ! {
+async fn ethernet_task(runner: W6100Runner) -> ! {
     runner.run().await
 }
 
@@ -251,7 +255,7 @@ async fn net_task(mut runner: embassy_net::Runner<'static, Device<'static>>) -> 
 #[embassy_executor::task]
 async fn ethernet_init_task(
     spawner: Spawner,
-    spi_dev: ExclusiveDevice<Spi<'static, SPI0, Async>, Output<'static>, Delay>,
+    spi_dev: W6100Spi,
     w6100_int: Input<'static>,
     w6100_reset: Output<'static>,
     layout: &'static LayoutLock,
