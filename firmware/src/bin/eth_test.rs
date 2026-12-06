@@ -11,6 +11,7 @@
 #![no_main]
 
 use cluster_core::types::ClusterId;
+use cluster_net::CLUSTER_BUFFER_SIZE;
 use cluster_net::client::{Client, ClientConfig};
 use cluster_net::endpoints::Endpoints;
 use defmt::*;
@@ -31,7 +32,7 @@ use embedded_hal_bus::spi::ExclusiveDevice;
 #[cfg(feature = "tls")]
 use firmware::api::CLUSTER_API_HTTPS_URL;
 use firmware::api::CLUSTER_API_URL;
-use static_cell::StaticCell;
+use static_cell::{ConstStaticCell, StaticCell};
 use {defmt_rtt as _, panic_probe as _};
 
 bind_interrupts!(struct Irqs {
@@ -42,6 +43,17 @@ bind_interrupts!(struct Irqs {
 // Server URLs come from firmware::api (CLUSTER_API_URL, CLUSTER_API_HTTPS_URL),
 // set at build time.
 const TEST_INTERVAL_SECS: u64 = 30;
+
+/// One cluster response (a full cluster fits, see `CLUSTER_BUFFER_SIZE`).
+static CLUSTER_BUFFER: ConstStaticCell<[u8; CLUSTER_BUFFER_SIZE]> =
+    ConstStaticCell::new([0; CLUSTER_BUFFER_SIZE]);
+
+/// The `/layout` response. A layout of six full clusters is ~110 KB, more than
+/// this test can spare; 32 KB holds the sample layout (one full cluster, the
+/// others empty), which is what `tools/mock_cluster_server.py` serves.
+const LAYOUT_BUFFER_SIZE: usize = 32 * 1024;
+static LAYOUT_BUFFER: ConstStaticCell<[u8; LAYOUT_BUFFER_SIZE]> =
+    ConstStaticCell::new([0; LAYOUT_BUFFER_SIZE]);
 
 /// SPI device the W6100 sits on.
 type W6100Spi = ExclusiveDevice<Spi<'static, SPI0, Async>, Output<'static>, Delay>;
@@ -126,13 +138,14 @@ async fn main(spawner: Spawner) {
     static TCP_STATE: StaticCell<TcpClientState<1, 4096, 4096>> = StaticCell::new();
     let tcp = TcpClient::new(stack, TCP_STATE.init(TcpClientState::new()));
     let dns = DnsSocket::new(stack);
+    let buffer = CLUSTER_BUFFER.take();
 
     // HTTPS test: needs the `tls` feature and CLUSTER_API_HTTPS_URL.
     #[cfg(feature = "tls")]
     match CLUSTER_API_HTTPS_URL {
         Some(url) => {
             info!("Starting HTTPS tests against {}", url);
-            test_https_client(&tcp, &dns, url).await;
+            test_https_client(&tcp, &dns, url, buffer).await;
         }
         None => warn!("CLUSTER_API_HTTPS_URL not set at build time: skipping the HTTPS test"),
     }
@@ -147,7 +160,7 @@ async fn main(spawner: Spawner) {
     };
 
     info!("Starting HTTP tests against {}", url);
-    test_http_client(&tcp, &dns, url).await;
+    test_http_client(&tcp, &dns, url, buffer).await;
 
     // Continuous polling loop
     info!(
@@ -157,7 +170,7 @@ async fn main(spawner: Spawner) {
     loop {
         Timer::after_secs(TEST_INTERVAL_SECS).await;
 
-        match poll_cluster_data(&tcp, &dns, url).await {
+        match poll_cluster_data(&tcp, &dns, url, buffer).await {
             Ok(()) => info!("Poll successful"),
             Err(e) => error!("Poll failed: {:?}", e),
         }
@@ -179,6 +192,7 @@ async fn test_http_client<T: embedded_nal_async::TcpConnect, D: embedded_nal_asy
     tcp: &T,
     dns: &D,
     url: &str,
+    buffer: &mut [u8],
 ) {
     info!("=== HTTP Client Test ===");
 
@@ -196,10 +210,8 @@ async fn test_http_client<T: embedded_nal_async::TcpConnect, D: embedded_nal_asy
 
     // Test 1: Fetch cluster F0
     info!("Test 1: Fetching cluster F0...");
-    let mut buffer = [0u8; 8192];
-
     {
-        match Endpoints::get_cluster(&mut client, ClusterId::F0, &mut buffer).await {
+        match Endpoints::get_cluster(&mut client, ClusterId::F0, buffer).await {
             Ok(cluster) => {
                 info!("Successfully fetched cluster F0");
                 info!("  Name: {}", cluster.name.as_str());
@@ -224,9 +236,7 @@ async fn test_http_client<T: embedded_nal_async::TcpConnect, D: embedded_nal_asy
 
     // Test 2: Fetch complete layout
     info!("Test 2: Fetching complete layout...");
-    let mut large_buffer = [0u8; 16384];
-
-    match Endpoints::get_layout(&mut client, &mut large_buffer).await {
+    match Endpoints::get_layout(&mut client, LAYOUT_BUFFER.take()).await {
         Ok(layout) => {
             info!("Successfully fetched layout");
             for (id, cluster) in layout.iter() {
@@ -247,6 +257,7 @@ async fn test_https_client<T: embedded_nal_async::TcpConnect, D: embedded_nal_as
     tcp: &T,
     dns: &D,
     url: &str,
+    buffer: &mut [u8],
 ) {
     use cluster_net::tls::{TLS_BUFFER_SIZE, create_tls_config};
 
@@ -270,9 +281,7 @@ async fn test_https_client<T: embedded_nal_async::TcpConnect, D: embedded_nal_as
     let mut client: Client<'_, _, _> = Client::new_with_tls(config, tcp, dns, tls);
 
     info!("Test: Fetching cluster via HTTPS...");
-    let mut buffer = [0u8; 8192];
-
-    match Endpoints::get_cluster(&mut client, ClusterId::F0, &mut buffer).await {
+    match Endpoints::get_cluster(&mut client, ClusterId::F0, buffer).await {
         Ok(cluster) => {
             info!("Successfully fetched cluster via HTTPS");
             info!("  Name: {}", cluster.name.as_str());
@@ -291,12 +300,12 @@ async fn poll_cluster_data<T: embedded_nal_async::TcpConnect, D: embedded_nal_as
     tcp: &T,
     dns: &D,
     url: &str,
+    buffer: &mut [u8],
 ) -> Result<(), ()> {
     let config = ClientConfig::new(url).map_err(|_| ())?;
     let mut client: Client<'_, _, _> = Client::new(config, tcp, dns);
 
-    let mut buffer = [0u8; 8192];
-    let cluster = Endpoints::poll_cluster(&mut client, ClusterId::F0, &mut buffer)
+    let cluster = Endpoints::poll_cluster(&mut client, ClusterId::F0, buffer)
         .await
         .map_err(|_| ())?;
 

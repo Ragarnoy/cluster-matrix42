@@ -136,7 +136,10 @@ impl ClusterRenderer {
             .draw(display)?;
 
         // Draw occupancy bar inside the hollow rectangle
-        let bar_width = ((FLOOR_INFO_WIDTH - 4) * occupancy as u32) / 100; // Leave 2px margin on each side
+        // Scale to this box, not the whole sidebar: on the split F1/F1b row a
+        // full-width fill ran into the neighbouring box. Same as before for
+        // full-width rows (`width == FLOOR_INFO_WIDTH`).
+        let bar_width = (width.saturating_sub(4) * occupancy as u32) / 100;
         Rectangle::new(
             Point::new(origin.x + 1, origin.y + 1),
             Size::new(bar_width, MOTD_LINE_HEIGHT - 2), // Leave 2px margin top/bottom

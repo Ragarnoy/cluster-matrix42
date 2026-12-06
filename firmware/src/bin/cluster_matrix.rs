@@ -55,7 +55,10 @@ const _: () = assert!(
 /// Time between two polling rounds (one request per cluster per round).
 const POLL_INTERVAL_SECS: u64 = 30;
 
-/// A socket that receives nothing for this long is closed.
+/// smoltcp's socket timeout: a connect or sent data that goes unacknowledged
+/// this long aborts the connection. It does not cover a server that accepts
+/// the request and then sends nothing (no keep-alive is set); the per-request
+/// `with_timeout` bounds that case.
 const SOCKET_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Upper bound on one cluster fetch (DNS + connect + response), so an unreachable
@@ -395,13 +398,14 @@ async fn ws2812_task(
 
         sender.send(cluster_id).await;
 
-        // Green heartbeat, red when the network hardware failed.
-        let on = if NETWORK_DOWN.load(Ordering::Relaxed) {
-            smart_leds::RGB8 { r: 32, g: 0, b: 0 }
-        } else {
-            smart_leds::RGB8 { r: 0, g: 32, b: 0 }
-        };
         for _ in 0..5 {
+            // Green heartbeat, red when the network hardware failed. Read on
+            // every blink: the W6100 init fails after this task has started.
+            let on = if NETWORK_DOWN.load(Ordering::Relaxed) {
+                smart_leds::RGB8 { r: 32, g: 0, b: 0 }
+            } else {
+                smart_leds::RGB8 { r: 0, g: 32, b: 0 }
+            };
             ws.write(&[on]).await;
             Timer::after(Duration::from_millis(500)).await;
             ws.write(&[smart_leds::RGB8 { r: 0, g: 0, b: 0 }]).await;

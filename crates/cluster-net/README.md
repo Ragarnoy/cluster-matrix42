@@ -30,8 +30,9 @@ where
 ```
 
 - **Buffers:** one compact-JSON cluster (270 seats max) fits `CLUSTER_BUFFER_SIZE` (24 KB).
-  `Endpoints::get_layout` fetches every cluster at once; the response and the parsed `Layout`
-  (~67 KB) are meant for hosts and tests, not the firmware.
+  `Endpoints::get_layout` fetches every cluster at once: up to ~110 KB of JSON, parsed into a
+  `Layout` of ~40 KB on the RP2350 (~67 KB on a 64-bit host). It's meant for hosts and tests, not
+  the firmware.
 - **Timeouts:** the client has none of its own. Bound each request with the socket timeout and
   `embassy_time::with_timeout`, as `cluster_matrix` does.
 - **Errors:** every call returns `cluster_net::Result`; `Error` distinguishes connection, HTTP

@@ -225,6 +225,11 @@ impl<'d, W: Wiring> Hub75<'d, W> {
     /// Waits (without blocking the executor) until the display DMA has moved
     /// onto the new frame, which takes up to one panel scan: the old buffer
     /// can only be reused once nothing reads it any more.
+    ///
+    /// Not cancel-safe: always await it to completion. If the future is
+    /// dropped mid-wait (`select`, `with_timeout`), the buffers have already
+    /// been swapped, so the next frame is drawn into the buffer that may still
+    /// be on screen (tearing), and it was never cleared.
     pub async fn commit(&mut self) {
         let shown = self.memory.publish();
         dma::wait_for_scan_in(shown).await;
