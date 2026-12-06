@@ -38,6 +38,14 @@ use hub75_driver::{DisplayMemory, Hub75};
 use static_cell::StaticCell;
 use {defmt_rtt as _, panic_probe as _};
 
+// The cluster UI is laid out for a fixed canvas; the panel's logical size must match it.
+const _: () = assert!(
+    hub75_driver::LOGICAL_WIDTH == cluster_core::visualization::display::DISPLAY_WIDTH as usize
+        && hub75_driver::LOGICAL_HEIGHT
+            == cluster_core::visualization::display::DISPLAY_HEIGHT as usize,
+    "cluster_matrix needs a panel whose logical size matches the cluster UI canvas"
+);
+
 bind_interrupts!(struct Irqs1 {
     PIO1_IRQ_0 => pio::InterruptHandler<PIO1>;
     DMA_IRQ_0 => dma::InterruptHandler<DMA_CH4>,

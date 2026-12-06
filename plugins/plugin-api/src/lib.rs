@@ -5,7 +5,9 @@ extern crate std;
 
 use core::cell::UnsafeCell;
 
-/// Display dimensions
+/// Plugin framebuffer size. Part of the C ABI: changing it changes `FrameBuffer`'s
+/// layout and requires rebuilding every plugin. Hosts must drive a display of
+/// this logical size (`plugin_test` asserts it at compile time).
 pub const DISPLAY_WIDTH: usize = 128;
 pub const DISPLAY_HEIGHT: usize = 128;
 pub const FRAMEBUFFER_SIZE: usize = DISPLAY_WIDTH * DISPLAY_HEIGHT;

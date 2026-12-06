@@ -10,7 +10,9 @@
 #include <stdint.h>
 #include <stdbool.h>
 
-// Display dimensions
+// Plugin framebuffer size. Part of the C ABI: changing it changes `FrameBuffer`'s
+// layout and requires rebuilding every plugin. Hosts must drive a display of
+// this logical size (`plugin_test` asserts it at compile time).
 #define DISPLAY_WIDTH 128
 
 #define DISPLAY_HEIGHT 128

@@ -11,10 +11,17 @@ use embassy_rp::multicore::spawn_core1;
 use embassy_rp::peripherals::*;
 use embassy_rp::{Peri, gpio};
 use embassy_time::{Duration, Timer};
+use embedded_graphics_core::pixelcolor::{Rgb565, raw::RawU16};
 use firmware::{CORE1_STACK, DISPLAY_MEMORY, DmaChannels, EXECUTOR1, Hub75Pins};
-use hub75_driver::{COLOR_BITS, DISPLAY_HEIGHT, DISPLAY_WIDTH, DisplayMemory, Hub75, lut::GAMMA8};
+use hub75_driver::{DisplayMemory, Hub75, LOGICAL_HEIGHT, LOGICAL_WIDTH};
 use plugin_host::PluginRuntime;
 use {defmt_rtt as _, panic_probe as _};
+
+// Plugins draw into a fixed-size framebuffer (part of the C ABI); the panel must match it.
+const _: () = assert!(
+    LOGICAL_WIDTH == plugin_api::DISPLAY_WIDTH && LOGICAL_HEIGHT == plugin_api::DISPLAY_HEIGHT,
+    "plugin_test needs a panel whose logical size matches plugin_api::DISPLAY_WIDTH/HEIGHT"
+);
 
 #[embassy_executor::main]
 async fn main(spawner: Spawner) {
@@ -132,7 +139,7 @@ async fn matrix_task(pio: Peri<'static, PIO0>, dma_channels: DmaChannels, pins: 
     let mut last_time = embassy_time::Instant::now();
 
     info!("Starting plugin animation loop");
-    info!("Display dimensions: {}x{}", DISPLAY_WIDTH, DISPLAY_HEIGHT);
+    info!("Display dimensions: {}x{}", LOGICAL_WIDTH, LOGICAL_HEIGHT);
     info!("Plugin framebuffer: 128x128");
 
     // Main animation loop - run the plugin!
@@ -180,88 +187,16 @@ async fn matrix_task(pio: Peri<'static, PIO0>, dma_channels: DmaChannels, pins: 
     }
 }
 
-/// Copy the plugin's framebuffer to the display using optimized direct buffer writes
-/// Plugin renders to 128x128, driver transforms coords to 256x64 physical layout
+/// Copy the plugin's RGB565 framebuffer into the display's draw buffer.
+///
+/// Goes through `Hub75::set_pixel`, so the driver's logical-to-physical mapping,
+/// color order, gamma and `devkit_remap` all apply. Every pixel is written, so
+/// the draw buffer needs no clearing first.
 fn copy_framebuffer_to_display(plugin_fb: &plugin_api::FrameBuffer, display: &mut Hub75) {
-    // Get direct access to the display buffer for optimal performance
-    let buffer = display.get_buffer_mut();
-
-    // Clear the buffer first
-    buffer.fill(0);
-
-    // Plugin uses logical 128x128 coordinates
-    // Driver's coord_transfer maps them to physical 256x64:
-    // - Top half (y=0-63) -> right side (x=128-255, y=0-63)
-    // - Bottom half (y=64-127) -> left side (x=0-127, y=0-63)
-
-    for plugin_y in 0..128 {
-        for plugin_x in 0..128 {
-            let plugin_idx = plugin_y * 128 + plugin_x;
-            let color_u16 = plugin_fb.pixels[plugin_idx];
-
-            // RGB565 format: RRRR RGGG GGGB BBBB
-            let r = ((color_u16 >> 11) & 0x1F) as u8;
-            let g = ((color_u16 >> 5) & 0x3F) as u8;
-            let b = (color_u16 & 0x1F) as u8;
-
-            // Apply coord_transfer to get physical display coordinates
-            let (disp_x, disp_y) = if plugin_y < 64 {
-                (plugin_x + 128, plugin_y) // Top half -> right side
-            } else {
-                (plugin_x, plugin_y - 64) // Bottom half -> left side
-            };
-
-            // Skip if out of bounds
-            if disp_x >= DISPLAY_WIDTH || disp_y >= DISPLAY_HEIGHT {
-                continue;
-            }
-
-            // Expand RGB565 to 8-bit per channel and apply GBR swap + gamma in one step
-            // GBR swap: R->G, G->B, B->R
-            let c_g = GAMMA8[(r << 3) as usize] as u16; // Red channel → Green (physical)
-            let c_b = GAMMA8[(g << 2) as usize] as u16; // Green channel → Blue (physical)
-            let c_r = GAMMA8[(b << 3) as usize] as u16; // Blue channel → Red (physical)
-
-            // Determine if this is top or bottom half of display
-            let shift = if disp_y >= (DISPLAY_HEIGHT / 2) { 3 } else { 0 };
-
-            // Calculate base index in buffer
-            // Buffer layout: [row][bit_plane][column]
-            let base_idx = disp_x + ((disp_y % (DISPLAY_HEIGHT / 2)) * DISPLAY_WIDTH * COLOR_BITS);
-
-            // Encode in BCM format - write each bit plane (unrolled for performance)
-            // Bit plane 0 (LSB)
-            buffer[base_idx] |=
-                (((c_b & 0b1) << 2 | (c_g & 0b1) << 1 | (c_r & 0b1)) as u8) << shift;
-            // Bit plane 1
-            buffer[base_idx + DISPLAY_WIDTH] |=
-                ((((c_b >> 1) & 0b1) << 2 | ((c_g >> 1) & 0b1) << 1 | ((c_r >> 1) & 0b1)) as u8)
-                    << shift;
-            // Bit plane 2
-            buffer[base_idx + DISPLAY_WIDTH * 2] |=
-                ((((c_b >> 2) & 0b1) << 2 | ((c_g >> 2) & 0b1) << 1 | ((c_r >> 2) & 0b1)) as u8)
-                    << shift;
-            // Bit plane 3
-            buffer[base_idx + DISPLAY_WIDTH * 3] |=
-                ((((c_b >> 3) & 0b1) << 2 | ((c_g >> 3) & 0b1) << 1 | ((c_r >> 3) & 0b1)) as u8)
-                    << shift;
-            // Bit plane 4
-            buffer[base_idx + DISPLAY_WIDTH * 4] |=
-                ((((c_b >> 4) & 0b1) << 2 | ((c_g >> 4) & 0b1) << 1 | ((c_r >> 4) & 0b1)) as u8)
-                    << shift;
-            // Bit plane 5
-            buffer[base_idx + DISPLAY_WIDTH * 5] |=
-                ((((c_b >> 5) & 0b1) << 2 | ((c_g >> 5) & 0b1) << 1 | ((c_r >> 5) & 0b1)) as u8)
-                    << shift;
-            // Bit plane 6
-            buffer[base_idx + DISPLAY_WIDTH * 6] |=
-                ((((c_b >> 6) & 0b1) << 2 | ((c_g >> 6) & 0b1) << 1 | ((c_r >> 6) & 0b1)) as u8)
-                    << shift;
-            // Bit plane 7 (MSB)
-            buffer[base_idx + DISPLAY_WIDTH * 7] |=
-                ((((c_b >> 7) & 0b1) << 2 | ((c_g >> 7) & 0b1) << 1 | ((c_r >> 7) & 0b1)) as u8)
-                    << shift;
-        }
+    for (i, &raw) in plugin_fb.pixels.iter().enumerate() {
+        let x = i % plugin_api::DISPLAY_WIDTH;
+        let y = i / plugin_api::DISPLAY_WIDTH;
+        display.set_pixel(x, y, Rgb565::from(RawU16::new(raw)));
     }
 }
 

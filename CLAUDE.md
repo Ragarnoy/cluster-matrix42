@@ -63,8 +63,15 @@ because RX is *line-paced* rather than CPU-paced:
 `DISPLAY_WIDTH`/`DISPLAY_HEIGHT` are the *physical* scan chain the framebuffer is laid out for
 (256x64 for a 128x128 panel). `LOGICAL_WIDTH`/`LOGICAL_HEIGHT` are what drawing code sees:
 `Hub75::set_pixel`, `size()` and the `DrawTarget` impl all use logical coordinates, and
-`logical_to_physical` in `lib.rs` is the only place that maps between them. Code that writes the
-raw buffer (`get_buffer_mut`, e.g. `plugin_test`) works in physical coordinates.
+`logical_to_physical` in `lib.rs` is the only place that maps between them. Only code that writes
+the raw buffer through `get_buffer_mut` works in physical coordinates; nothing in the repo does
+today, so prefer `set_pixel` (it also applies color order, gamma and `devkit_remap`).
+
+Content sizes are fixed by design: the cluster UI canvas
+(`cluster_core::visualization::display::DISPLAY_WIDTH/HEIGHT`) and the plugin framebuffer
+(`plugin_api::DISPLAY_WIDTH/HEIGHT`, part of the C ABI) are both 128x128. `cluster_matrix` and
+`plugin_test` therefore have `required-features = ["128"]` and a compile-time assert that the
+panel's logical size matches.
 
 ## Known issues in hub75-driver (not yet fixed)
 

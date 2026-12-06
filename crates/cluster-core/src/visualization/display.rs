@@ -5,7 +5,11 @@ use embedded_graphics::{
     primitives::Rectangle,
 };
 
-/// Display dimensions
+/// Canvas size the cluster UI is laid out for.
+///
+/// Every position below is derived from these, and `ClusterRenderer` expects a
+/// `DrawTarget` of exactly this size. Firmware asserts at compile time that the
+/// panel's logical size matches (see `firmware/src/bin/cluster_matrix.rs`).
 pub const DISPLAY_WIDTH: u32 = 128;
 pub const DISPLAY_HEIGHT: u32 = 128;
 

@@ -71,9 +71,9 @@ eth-test/           standalone W6100 + cluster-net hardware test
 
 | Binary | What it does |
 |---|---|
-| `cluster_matrix` | Production firmware: cluster view on core 0, Ethernet + polling + WS2812 on core 1 |
+| `cluster_matrix` | Production firmware: cluster view on core 0, Ethernet + polling + WS2812 on core 1 (needs `128`) |
 | `basic_panel` | Panel bring-up with `graphics-common` animations |
-| `plugin_test` | Loads a plugin from flash into RAM and runs it on the panel |
+| `plugin_test` | Loads a plugin from flash into RAM and runs it on the panel (needs `128`) |
 | `w6100_probe` | W6100 SPI bring-up probe (on branch `wip/w6100-probe`) |
 
 ## Building
@@ -193,7 +193,9 @@ These are work in progress, not settled design:
   for real data.
 - **`tls` doesn't compile.** `embedded-tls` 0.18 uses `der`'s heapless types without enabling
   that feature (CI excludes `tls`).
-- **The cluster UI and the plugin API assume 128x128** regardless of the panel feature.
+- **The cluster UI and plugins are 128x128 only.** `cluster_matrix` and `plugin_test` require the
+  `128` feature (`devkit` includes it). With `64`/`waveshare` only `basic_panel` builds, and the
+  `graphics-common` animations are drawn for 128x128 and get cropped.
 - **Embassy follows git HEAD** (pinned only by `Cargo.lock`).
 - **`commit()` busy-waits** up to one scan and blocks the core-0 executor.
 - **Firmware clippy fails** on `master` with three `manual checked division` errors (FPS
