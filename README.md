@@ -23,9 +23,9 @@ code runs in a desktop simulator.
 
 ## Hardware
 
-- **MCU:** RP2350B (`rp235xb`, the 48-GPIO package; the Ethernet and WS2812 pins are above
-  GPIO29). The firmware clocks from ROSC (`ClockConfig::rosc()`), a deliberate choice for the
-  current boards.
+- **MCU:** RP2350B (`rp235xb`, the 48-GPIO package; the W6100 SPI pins and the WS2812 are above
+  GPIO29). `cluster_matrix` and `basic_panel` clock from ROSC (`ClockConfig::rosc()`), a
+  deliberate choice for the current boards. `plugin_test` uses the default clock config.
 - **Panel:** HUB75, one of 128x128 (GBR order, driven as a 256x64 scan chain), 64x64 (GBR) or
   64x32 (RGB, Waveshare).
 - **Ethernet:** WIZnet W6100 over SPI.
@@ -200,5 +200,8 @@ These are work in progress, not settled design:
 - **`commit()` busy-waits** up to one scan and blocks the core-0 executor.
 - **Firmware clippy fails** on `master` with three `manual checked division` errors (FPS
   calculation).
+- **Rust plugins can't load on hardware.** They aren't linked with the plugin linker script:
+  the header sits at 0x10104, not 0, and the padded `.bin` (~66 KB) exceeds the loader's 64 KB
+  buffer. The C plugins load fine, and Rust plugins work in the simulator.
 - **`eth-test/README.md` is out of date.** It describes a reqwless 0.13 compatibility layer that
   no longer exists.
