@@ -1,9 +1,24 @@
-use cluster_core::models::{Cluster, Layout, SeatVec, Zone, ZoneVec};
-use cluster_core::types::{Attribute, AttributeVec, ClusterString, Kind, MessageString, Status};
-use cluster_core::{empty_cluster, seats};
+//! The sample layout: what the firmware shows before the network has data,
+//! and what the simulator renders.
+//!
+//! This is the single source of sample data. `simulator/assets/layout.json`
+//! is generated from it (see the `sample_json_matches` test) and is what the
+//! mock server and the cluster-net parsing tests use.
 
-/// Create sample cluster layout using no_std compatible types
-pub fn create_sample_layout() -> Result<Layout, &'static str> {
+use crate::models::{Cluster, Layout, SeatVec, Zone, ZoneVec};
+use crate::types::{Attribute, AttributeVec, ClusterString, Kind, MessageString, Status};
+use crate::{empty_cluster, seats};
+
+/// Build the sample layout (F0 populated, the other clusters empty with a message).
+///
+/// Works with and without the `std` feature. The conversions and pushes are
+/// fallible on the heapless types and infallible on `String`/`Vec`, hence the
+/// std-only allows.
+#[cfg_attr(
+    feature = "std",
+    allow(clippy::unnecessary_fallible_conversions, clippy::let_unit_value)
+)]
+pub fn sample_layout() -> Result<Layout, &'static str> {
     // Helper function to create ClusterString
     fn make_cluster_string(s: &str) -> Result<ClusterString, &'static str> {
         ClusterString::try_from(s).map_err(|_| "str too long")
@@ -252,4 +267,33 @@ pub fn create_sample_layout() -> Result<Layout, &'static str> {
     };
 
     Ok(layout)
+}
+
+#[cfg(test)]
+mod tests {
+    extern crate std;
+
+    /// `simulator/assets/layout.json` must be exactly `sample_layout()`.
+    /// Regenerate it with `UPDATE_SAMPLE_JSON=1 cargo test -p cluster-core sample`.
+    #[test]
+    fn sample_json_matches() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../simulator/assets/layout.json"
+        );
+        let expected = serde_json::to_value(super::sample_layout().unwrap()).unwrap();
+
+        if std::env::var_os("UPDATE_SAMPLE_JSON").is_some() {
+            let mut text = serde_json::to_string_pretty(&expected).unwrap();
+            text.push('\n');
+            std::fs::write(path, text).unwrap();
+        }
+
+        let on_disk: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        assert!(
+            on_disk == expected,
+            "{path} is out of date: run UPDATE_SAMPLE_JSON=1 cargo test -p cluster-core sample"
+        );
+    }
 }

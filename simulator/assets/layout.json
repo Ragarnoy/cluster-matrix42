@@ -1,7 +1,9 @@
 {
   "f0": {
-    "message": "Welcome to Floor 0!",
-    "attributes": ["piscine"],
+    "attributes": [
+      "piscine"
+    ],
+    "message": "Welcome to 42!",
     "name": "F0",
     "seats": [
       {
@@ -206,11 +208,1637 @@
         "status": "taken",
         "x": 79,
         "y": 5
+      },
+      {
+        "id": "f0r3s1",
+        "kind": "mac",
+        "status": "free",
+        "x": 0,
+        "y": 10
+      },
+      {
+        "id": "f0r3s2",
+        "kind": "mac",
+        "status": "taken",
+        "x": 3,
+        "y": 11
+      },
+      {
+        "id": "f0r3s3",
+        "kind": "mac",
+        "status": "broken",
+        "x": 6,
+        "y": 10
+      },
+      {
+        "id": "f0r3s4",
+        "kind": "mac",
+        "status": "taken",
+        "x": 9,
+        "y": 11
+      },
+      {
+        "id": "f0r3s5",
+        "kind": "mac",
+        "status": "taken",
+        "x": 12,
+        "y": 10
+      },
+      {
+        "id": "f0r3s6",
+        "kind": "mac",
+        "status": "taken",
+        "x": 15,
+        "y": 11
+      },
+      {
+        "id": "f0r3s7",
+        "kind": "mac",
+        "status": "taken",
+        "x": 18,
+        "y": 10
+      },
+      {
+        "id": "f0r3s8",
+        "kind": "mac",
+        "status": "taken",
+        "x": 26,
+        "y": 10
+      },
+      {
+        "id": "f0r3s9",
+        "kind": "mac",
+        "status": "taken",
+        "x": 29,
+        "y": 11
+      },
+      {
+        "id": "f0r3s10",
+        "kind": "mac",
+        "status": "taken",
+        "x": 32,
+        "y": 10
+      },
+      {
+        "id": "f0r3s11",
+        "kind": "mac",
+        "status": "taken",
+        "x": 35,
+        "y": 11
+      },
+      {
+        "id": "f0r3s12",
+        "kind": "mac",
+        "status": "free",
+        "x": 38,
+        "y": 10
+      },
+      {
+        "id": "f0r3s13",
+        "kind": "mac",
+        "status": "taken",
+        "x": 41,
+        "y": 11
+      },
+      {
+        "id": "f0r3s14",
+        "kind": "mac",
+        "status": "taken",
+        "x": 44,
+        "y": 10
+      },
+      {
+        "id": "f0r3s15",
+        "kind": "mac",
+        "status": "taken",
+        "x": 47,
+        "y": 11
+      },
+      {
+        "id": "f0r3s16",
+        "kind": "mac",
+        "status": "taken",
+        "x": 50,
+        "y": 10
+      },
+      {
+        "id": "f0r3s17",
+        "kind": "mac",
+        "status": "taken",
+        "x": 61,
+        "y": 10
+      },
+      {
+        "id": "f0r3s18",
+        "kind": "mac",
+        "status": "free",
+        "x": 64,
+        "y": 11
+      },
+      {
+        "id": "f0r3s19",
+        "kind": "mac",
+        "status": "taken",
+        "x": 67,
+        "y": 10
+      },
+      {
+        "id": "f0r3s20",
+        "kind": "mac",
+        "status": "taken",
+        "x": 70,
+        "y": 11
+      },
+      {
+        "id": "f0r3s21",
+        "kind": "mac",
+        "status": "free",
+        "x": 73,
+        "y": 10
+      },
+      {
+        "id": "f0r3s22",
+        "kind": "mac",
+        "status": "taken",
+        "x": 76,
+        "y": 11
+      },
+      {
+        "id": "f0r3s23",
+        "kind": "mac",
+        "status": "taken",
+        "x": 79,
+        "y": 10
+      },
+      {
+        "id": "f0r4s1",
+        "kind": "mac",
+        "status": "taken",
+        "x": 0,
+        "y": 15
+      },
+      {
+        "id": "f0r4s2",
+        "kind": "mac",
+        "status": "taken",
+        "x": 3,
+        "y": 16
+      },
+      {
+        "id": "f0r4s3",
+        "kind": "mac",
+        "status": "free",
+        "x": 6,
+        "y": 15
+      },
+      {
+        "id": "f0r4s4",
+        "kind": "mac",
+        "status": "taken",
+        "x": 9,
+        "y": 16
+      },
+      {
+        "id": "f0r4s5",
+        "kind": "mac",
+        "status": "taken",
+        "x": 12,
+        "y": 15
+      },
+      {
+        "id": "f0r4s6",
+        "kind": "mac",
+        "status": "broken",
+        "x": 15,
+        "y": 16
+      },
+      {
+        "id": "f0r4s7",
+        "kind": "mac",
+        "status": "taken",
+        "x": 18,
+        "y": 15
+      },
+      {
+        "id": "f0r4s8",
+        "kind": "mac",
+        "status": "taken",
+        "x": 26,
+        "y": 15
+      },
+      {
+        "id": "f0r4s9",
+        "kind": "mac",
+        "status": "taken",
+        "x": 29,
+        "y": 16
+      },
+      {
+        "id": "f0r4s10",
+        "kind": "mac",
+        "status": "free",
+        "x": 32,
+        "y": 15
+      },
+      {
+        "id": "f0r4s11",
+        "kind": "mac",
+        "status": "taken",
+        "x": 35,
+        "y": 16
+      },
+      {
+        "id": "f0r4s12",
+        "kind": "mac",
+        "status": "taken",
+        "x": 38,
+        "y": 15
+      },
+      {
+        "id": "f0r4s13",
+        "kind": "mac",
+        "status": "taken",
+        "x": 41,
+        "y": 16
+      },
+      {
+        "id": "f0r4s14",
+        "kind": "mac",
+        "status": "taken",
+        "x": 44,
+        "y": 15
+      },
+      {
+        "id": "f0r4s15",
+        "kind": "mac",
+        "status": "free",
+        "x": 47,
+        "y": 16
+      },
+      {
+        "id": "f0r4s16",
+        "kind": "mac",
+        "status": "taken",
+        "x": 50,
+        "y": 15
+      },
+      {
+        "id": "f0r4s17",
+        "kind": "mac",
+        "status": "taken",
+        "x": 61,
+        "y": 15
+      },
+      {
+        "id": "f0r4s18",
+        "kind": "mac",
+        "status": "taken",
+        "x": 64,
+        "y": 16
+      },
+      {
+        "id": "f0r4s19",
+        "kind": "mac",
+        "status": "free",
+        "x": 67,
+        "y": 15
+      },
+      {
+        "id": "f0r4s20",
+        "kind": "mac",
+        "status": "taken",
+        "x": 70,
+        "y": 16
+      },
+      {
+        "id": "f0r4s21",
+        "kind": "mac",
+        "status": "taken",
+        "x": 73,
+        "y": 15
+      },
+      {
+        "id": "f0r4s22",
+        "kind": "mac",
+        "status": "taken",
+        "x": 76,
+        "y": 16
+      },
+      {
+        "id": "f0r4s23",
+        "kind": "mac",
+        "status": "taken",
+        "x": 79,
+        "y": 15
+      },
+      {
+        "id": "f0r5s1",
+        "kind": "mac",
+        "status": "free",
+        "x": 0,
+        "y": 20
+      },
+      {
+        "id": "f0r5s2",
+        "kind": "mac",
+        "status": "taken",
+        "x": 3,
+        "y": 21
+      },
+      {
+        "id": "f0r5s3",
+        "kind": "mac",
+        "status": "taken",
+        "x": 6,
+        "y": 20
+      },
+      {
+        "id": "f0r5s4",
+        "kind": "mac",
+        "status": "taken",
+        "x": 9,
+        "y": 21
+      },
+      {
+        "id": "f0r5s5",
+        "kind": "mac",
+        "status": "taken",
+        "x": 12,
+        "y": 20
+      },
+      {
+        "id": "f0r5s6",
+        "kind": "mac",
+        "status": "taken",
+        "x": 15,
+        "y": 21
+      },
+      {
+        "id": "f0r5s7",
+        "kind": "mac",
+        "status": "taken",
+        "x": 18,
+        "y": 20
+      },
+      {
+        "id": "f0r5s8",
+        "kind": "mac",
+        "status": "broken",
+        "x": 29,
+        "y": 21
+      },
+      {
+        "id": "f0r5s9",
+        "kind": "mac",
+        "status": "taken",
+        "x": 32,
+        "y": 20
+      },
+      {
+        "id": "f0r5s10",
+        "kind": "mac",
+        "status": "taken",
+        "x": 35,
+        "y": 21
+      },
+      {
+        "id": "f0r5s11",
+        "kind": "mac",
+        "status": "taken",
+        "x": 38,
+        "y": 20
+      },
+      {
+        "id": "f0r5s12",
+        "kind": "mac",
+        "status": "taken",
+        "x": 41,
+        "y": 21
+      },
+      {
+        "id": "f0r5s13",
+        "kind": "mac",
+        "status": "free",
+        "x": 44,
+        "y": 20
+      },
+      {
+        "id": "f0r5s14",
+        "kind": "mac",
+        "status": "taken",
+        "x": 47,
+        "y": 21
+      },
+      {
+        "id": "f0r5s15",
+        "kind": "mac",
+        "status": "taken",
+        "x": 61,
+        "y": 20
+      },
+      {
+        "id": "f0r5s16",
+        "kind": "mac",
+        "status": "free",
+        "x": 64,
+        "y": 21
+      },
+      {
+        "id": "f0r5s17",
+        "kind": "mac",
+        "status": "taken",
+        "x": 67,
+        "y": 20
+      },
+      {
+        "id": "f0r5s18",
+        "kind": "mac",
+        "status": "taken",
+        "x": 70,
+        "y": 21
+      },
+      {
+        "id": "f0r5s19",
+        "kind": "mac",
+        "status": "taken",
+        "x": 73,
+        "y": 20
+      },
+      {
+        "id": "f0r5s20",
+        "kind": "mac",
+        "status": "taken",
+        "x": 76,
+        "y": 21
+      },
+      {
+        "id": "f0r5s21",
+        "kind": "mac",
+        "status": "taken",
+        "x": 79,
+        "y": 20
+      },
+      {
+        "id": "f0r6s1",
+        "kind": "mac",
+        "status": "taken",
+        "x": 0,
+        "y": 25
+      },
+      {
+        "id": "f0r6s2",
+        "kind": "mac",
+        "status": "taken",
+        "x": 3,
+        "y": 26
+      },
+      {
+        "id": "f0r6s3",
+        "kind": "mac",
+        "status": "free",
+        "x": 6,
+        "y": 25
+      },
+      {
+        "id": "f0r6s4",
+        "kind": "mac",
+        "status": "taken",
+        "x": 9,
+        "y": 26
+      },
+      {
+        "id": "f0r6s5",
+        "kind": "mac",
+        "status": "taken",
+        "x": 12,
+        "y": 25
+      },
+      {
+        "id": "f0r6s6",
+        "kind": "mac",
+        "status": "taken",
+        "x": 15,
+        "y": 26
+      },
+      {
+        "id": "f0r6s7",
+        "kind": "mac",
+        "status": "taken",
+        "x": 29,
+        "y": 26
+      },
+      {
+        "id": "f0r6s8",
+        "kind": "mac",
+        "status": "taken",
+        "x": 32,
+        "y": 25
+      },
+      {
+        "id": "f0r6s9",
+        "kind": "mac",
+        "status": "free",
+        "x": 35,
+        "y": 26
+      },
+      {
+        "id": "f0r6s10",
+        "kind": "mac",
+        "status": "taken",
+        "x": 38,
+        "y": 25
+      },
+      {
+        "id": "f0r6s11",
+        "kind": "mac",
+        "status": "taken",
+        "x": 41,
+        "y": 26
+      },
+      {
+        "id": "f0r6s12",
+        "kind": "mac",
+        "status": "taken",
+        "x": 44,
+        "y": 25
+      },
+      {
+        "id": "f0r6s13",
+        "kind": "mac",
+        "status": "broken",
+        "x": 47,
+        "y": 26
+      },
+      {
+        "id": "f0r6s14",
+        "kind": "mac",
+        "status": "taken",
+        "x": 61,
+        "y": 25
+      },
+      {
+        "id": "f0r6s15",
+        "kind": "mac",
+        "status": "taken",
+        "x": 64,
+        "y": 26
+      },
+      {
+        "id": "f0r6s16",
+        "kind": "mac",
+        "status": "free",
+        "x": 67,
+        "y": 25
+      },
+      {
+        "id": "f0r6s17",
+        "kind": "mac",
+        "status": "taken",
+        "x": 70,
+        "y": 26
+      },
+      {
+        "id": "f0r6s18",
+        "kind": "mac",
+        "status": "taken",
+        "x": 73,
+        "y": 25
+      },
+      {
+        "id": "f0r6s19",
+        "kind": "mac",
+        "status": "taken",
+        "x": 76,
+        "y": 26
+      },
+      {
+        "id": "f0r6s20",
+        "kind": "mac",
+        "status": "taken",
+        "x": 79,
+        "y": 25
+      },
+      {
+        "id": "f0r7s1",
+        "kind": "mac",
+        "status": "free",
+        "x": 0,
+        "y": 30
+      },
+      {
+        "id": "f0r7s2",
+        "kind": "mac",
+        "status": "taken",
+        "x": 3,
+        "y": 31
+      },
+      {
+        "id": "f0r7s3",
+        "kind": "mac",
+        "status": "taken",
+        "x": 6,
+        "y": 30
+      },
+      {
+        "id": "f0r7s4",
+        "kind": "mac",
+        "status": "taken",
+        "x": 9,
+        "y": 31
+      },
+      {
+        "id": "f0r7s5",
+        "kind": "mac",
+        "status": "taken",
+        "x": 12,
+        "y": 30
+      },
+      {
+        "id": "f0r7s6",
+        "kind": "mac",
+        "status": "taken",
+        "x": 15,
+        "y": 31
+      },
+      {
+        "id": "f0r7s7",
+        "kind": "mac",
+        "status": "taken",
+        "x": 26,
+        "y": 30
+      },
+      {
+        "id": "f0r7s8",
+        "kind": "mac",
+        "status": "taken",
+        "x": 29,
+        "y": 31
+      },
+      {
+        "id": "f0r7s9",
+        "kind": "mac",
+        "status": "taken",
+        "x": 32,
+        "y": 30
+      },
+      {
+        "id": "f0r7s10",
+        "kind": "mac",
+        "status": "taken",
+        "x": 35,
+        "y": 31
+      },
+      {
+        "id": "f0r7s11",
+        "kind": "mac",
+        "status": "free",
+        "x": 38,
+        "y": 30
+      },
+      {
+        "id": "f0r7s12",
+        "kind": "mac",
+        "status": "taken",
+        "x": 41,
+        "y": 31
+      },
+      {
+        "id": "f0r7s13",
+        "kind": "mac",
+        "status": "taken",
+        "x": 44,
+        "y": 30
+      },
+      {
+        "id": "f0r7s14",
+        "kind": "mac",
+        "status": "broken",
+        "x": 47,
+        "y": 30
+      },
+      {
+        "id": "f0r7s15",
+        "kind": "mac",
+        "status": "taken",
+        "x": 50,
+        "y": 31
+      },
+      {
+        "id": "f0r7s16",
+        "kind": "mac",
+        "status": "taken",
+        "x": 61,
+        "y": 30
+      },
+      {
+        "id": "f0r7s17",
+        "kind": "mac",
+        "status": "taken",
+        "x": 64,
+        "y": 31
+      },
+      {
+        "id": "f0r7s18",
+        "kind": "mac",
+        "status": "free",
+        "x": 67,
+        "y": 30
+      },
+      {
+        "id": "f0r7s19",
+        "kind": "mac",
+        "status": "taken",
+        "x": 70,
+        "y": 31
+      },
+      {
+        "id": "f0r7s20",
+        "kind": "mac",
+        "status": "taken",
+        "x": 73,
+        "y": 30
+      },
+      {
+        "id": "f0r7s21",
+        "kind": "mac",
+        "status": "taken",
+        "x": 76,
+        "y": 31
+      },
+      {
+        "id": "f0r7s22",
+        "kind": "mac",
+        "status": "taken",
+        "x": 79,
+        "y": 30
+      },
+      {
+        "id": "f0r8s1",
+        "kind": "mac",
+        "status": "taken",
+        "x": 0,
+        "y": 35
+      },
+      {
+        "id": "f0r8s2",
+        "kind": "mac",
+        "status": "taken",
+        "x": 3,
+        "y": 36
+      },
+      {
+        "id": "f0r8s3",
+        "kind": "mac",
+        "status": "free",
+        "x": 6,
+        "y": 35
+      },
+      {
+        "id": "f0r8s4",
+        "kind": "mac",
+        "status": "taken",
+        "x": 9,
+        "y": 36
+      },
+      {
+        "id": "f0r8s5",
+        "kind": "mac",
+        "status": "taken",
+        "x": 12,
+        "y": 35
+      },
+      {
+        "id": "f0r8s6",
+        "kind": "mac",
+        "status": "taken",
+        "x": 15,
+        "y": 36
+      },
+      {
+        "id": "f0r8s7",
+        "kind": "mac",
+        "status": "taken",
+        "x": 18,
+        "y": 35
+      },
+      {
+        "id": "f0r8s8",
+        "kind": "mac",
+        "status": "taken",
+        "x": 29,
+        "y": 36
+      },
+      {
+        "id": "f0r8s9",
+        "kind": "mac",
+        "status": "taken",
+        "x": 32,
+        "y": 35
+      },
+      {
+        "id": "f0r8s10",
+        "kind": "mac",
+        "status": "taken",
+        "x": 35,
+        "y": 36
+      },
+      {
+        "id": "f0r8s11",
+        "kind": "mac",
+        "status": "taken",
+        "x": 38,
+        "y": 35
+      },
+      {
+        "id": "f0r8s12",
+        "kind": "mac",
+        "status": "taken",
+        "x": 41,
+        "y": 36
+      },
+      {
+        "id": "f0r8s13",
+        "kind": "mac",
+        "status": "free",
+        "x": 44,
+        "y": 35
+      },
+      {
+        "id": "f0r8s14",
+        "kind": "mac",
+        "status": "taken",
+        "x": 47,
+        "y": 36
+      },
+      {
+        "id": "f0r8s15",
+        "kind": "mac",
+        "status": "taken",
+        "x": 64,
+        "y": 36
+      },
+      {
+        "id": "f0r8s16",
+        "kind": "mac",
+        "status": "taken",
+        "x": 67,
+        "y": 35
+      },
+      {
+        "id": "f0r8s17",
+        "kind": "mac",
+        "status": "free",
+        "x": 70,
+        "y": 36
+      },
+      {
+        "id": "f0r8s18",
+        "kind": "mac",
+        "status": "taken",
+        "x": 73,
+        "y": 35
+      },
+      {
+        "id": "f0r8s19",
+        "kind": "mac",
+        "status": "taken",
+        "x": 76,
+        "y": 36
+      },
+      {
+        "id": "f0r8s20",
+        "kind": "mac",
+        "status": "taken",
+        "x": 79,
+        "y": 35
+      },
+      {
+        "id": "f0r9s1",
+        "kind": "mac",
+        "status": "free",
+        "x": 0,
+        "y": 40
+      },
+      {
+        "id": "f0r9s2",
+        "kind": "mac",
+        "status": "taken",
+        "x": 3,
+        "y": 41
+      },
+      {
+        "id": "f0r9s3",
+        "kind": "mac",
+        "status": "taken",
+        "x": 6,
+        "y": 40
+      },
+      {
+        "id": "f0r9s4",
+        "kind": "mac",
+        "status": "taken",
+        "x": 9,
+        "y": 41
+      },
+      {
+        "id": "f0r9s5",
+        "kind": "mac",
+        "status": "taken",
+        "x": 12,
+        "y": 40
+      },
+      {
+        "id": "f0r9s6",
+        "kind": "mac",
+        "status": "taken",
+        "x": 15,
+        "y": 41
+      },
+      {
+        "id": "f0r9s7",
+        "kind": "mac",
+        "status": "taken",
+        "x": 18,
+        "y": 40
+      },
+      {
+        "id": "f0r9s8",
+        "kind": "mac",
+        "status": "taken",
+        "x": 26,
+        "y": 40
+      },
+      {
+        "id": "f0r9s9",
+        "kind": "mac",
+        "status": "taken",
+        "x": 29,
+        "y": 41
+      },
+      {
+        "id": "f0r9s10",
+        "kind": "mac",
+        "status": "free",
+        "x": 32,
+        "y": 40
+      },
+      {
+        "id": "f0r9s11",
+        "kind": "mac",
+        "status": "taken",
+        "x": 35,
+        "y": 41
+      },
+      {
+        "id": "f0r9s12",
+        "kind": "mac",
+        "status": "taken",
+        "x": 38,
+        "y": 40
+      },
+      {
+        "id": "f0r9s13",
+        "kind": "mac",
+        "status": "taken",
+        "x": 41,
+        "y": 41
+      },
+      {
+        "id": "f0r9s14",
+        "kind": "mac",
+        "status": "taken",
+        "x": 44,
+        "y": 40
+      },
+      {
+        "id": "f0r9s15",
+        "kind": "mac",
+        "status": "taken",
+        "x": 47,
+        "y": 41
+      },
+      {
+        "id": "f0r9s16",
+        "kind": "mac",
+        "status": "taken",
+        "x": 50,
+        "y": 40
+      },
+      {
+        "id": "f0r9s17",
+        "kind": "mac",
+        "status": "taken",
+        "x": 64,
+        "y": 41
+      },
+      {
+        "id": "f0r9s18",
+        "kind": "mac",
+        "status": "taken",
+        "x": 67,
+        "y": 40
+      },
+      {
+        "id": "f0r9s19",
+        "kind": "mac",
+        "status": "free",
+        "x": 70,
+        "y": 41
+      },
+      {
+        "id": "f0r9s20",
+        "kind": "mac",
+        "status": "taken",
+        "x": 73,
+        "y": 40
+      },
+      {
+        "id": "f0r9s21",
+        "kind": "mac",
+        "status": "taken",
+        "x": 76,
+        "y": 41
+      },
+      {
+        "id": "f0r9s22",
+        "kind": "mac",
+        "status": "taken",
+        "x": 79,
+        "y": 40
+      },
+      {
+        "id": "f0r10s1",
+        "kind": "mac",
+        "status": "taken",
+        "x": 0,
+        "y": 45
+      },
+      {
+        "id": "f0r10s2",
+        "kind": "mac",
+        "status": "taken",
+        "x": 3,
+        "y": 46
+      },
+      {
+        "id": "f0r10s3",
+        "kind": "mac",
+        "status": "free",
+        "x": 6,
+        "y": 45
+      },
+      {
+        "id": "f0r10s4",
+        "kind": "mac",
+        "status": "taken",
+        "x": 9,
+        "y": 46
+      },
+      {
+        "id": "f0r10s5",
+        "kind": "mac",
+        "status": "taken",
+        "x": 12,
+        "y": 45
+      },
+      {
+        "id": "f0r10s6",
+        "kind": "mac",
+        "status": "taken",
+        "x": 15,
+        "y": 46
+      },
+      {
+        "id": "f0r10s7",
+        "kind": "mac",
+        "status": "taken",
+        "x": 18,
+        "y": 45
+      },
+      {
+        "id": "f0r10s8",
+        "kind": "mac",
+        "status": "taken",
+        "x": 26,
+        "y": 45
+      },
+      {
+        "id": "f0r10s9",
+        "kind": "mac",
+        "status": "taken",
+        "x": 29,
+        "y": 46
+      },
+      {
+        "id": "f0r10s10",
+        "kind": "mac",
+        "status": "taken",
+        "x": 32,
+        "y": 45
+      },
+      {
+        "id": "f0r10s11",
+        "kind": "mac",
+        "status": "free",
+        "x": 35,
+        "y": 46
+      },
+      {
+        "id": "f0r10s12",
+        "kind": "mac",
+        "status": "taken",
+        "x": 38,
+        "y": 45
+      },
+      {
+        "id": "f0r10s13",
+        "kind": "mac",
+        "status": "taken",
+        "x": 41,
+        "y": 46
+      },
+      {
+        "id": "f0r10s14",
+        "kind": "mac",
+        "status": "broken",
+        "x": 44,
+        "y": 45
+      },
+      {
+        "id": "f0r10s15",
+        "kind": "mac",
+        "status": "taken",
+        "x": 47,
+        "y": 46
+      },
+      {
+        "id": "f0r10s16",
+        "kind": "mac",
+        "status": "taken",
+        "x": 50,
+        "y": 45
+      },
+      {
+        "id": "f0r10s17",
+        "kind": "mac",
+        "status": "free",
+        "x": 61,
+        "y": 45
+      },
+      {
+        "id": "f0r10s18",
+        "kind": "mac",
+        "status": "taken",
+        "x": 64,
+        "y": 46
+      },
+      {
+        "id": "f0r10s19",
+        "kind": "mac",
+        "status": "taken",
+        "x": 67,
+        "y": 45
+      },
+      {
+        "id": "f0r10s20",
+        "kind": "mac",
+        "status": "taken",
+        "x": 70,
+        "y": 46
+      },
+      {
+        "id": "f0r10s21",
+        "kind": "mac",
+        "status": "free",
+        "x": 73,
+        "y": 45
+      },
+      {
+        "id": "f0r10s22",
+        "kind": "mac",
+        "status": "taken",
+        "x": 76,
+        "y": 46
+      },
+      {
+        "id": "f0r10s23",
+        "kind": "mac",
+        "status": "taken",
+        "x": 79,
+        "y": 45
+      },
+      {
+        "id": "f0r11s1",
+        "kind": "mac",
+        "status": "free",
+        "x": 0,
+        "y": 50
+      },
+      {
+        "id": "f0r11s2",
+        "kind": "mac",
+        "status": "taken",
+        "x": 3,
+        "y": 51
+      },
+      {
+        "id": "f0r11s3",
+        "kind": "mac",
+        "status": "taken",
+        "x": 6,
+        "y": 50
+      },
+      {
+        "id": "f0r11s4",
+        "kind": "mac",
+        "status": "taken",
+        "x": 9,
+        "y": 51
+      },
+      {
+        "id": "f0r11s5",
+        "kind": "mac",
+        "status": "taken",
+        "x": 12,
+        "y": 50
+      },
+      {
+        "id": "f0r11s6",
+        "kind": "mac",
+        "status": "taken",
+        "x": 15,
+        "y": 51
+      },
+      {
+        "id": "f0r11s7",
+        "kind": "mac",
+        "status": "taken",
+        "x": 18,
+        "y": 50
+      },
+      {
+        "id": "f0r11s8",
+        "kind": "mac",
+        "status": "taken",
+        "x": 29,
+        "y": 51
+      },
+      {
+        "id": "f0r11s9",
+        "kind": "mac",
+        "status": "taken",
+        "x": 32,
+        "y": 50
+      },
+      {
+        "id": "f0r11s10",
+        "kind": "mac",
+        "status": "taken",
+        "x": 35,
+        "y": 51
+      },
+      {
+        "id": "f0r11s11",
+        "kind": "mac",
+        "status": "broken",
+        "x": 38,
+        "y": 50
+      },
+      {
+        "id": "f0r11s12",
+        "kind": "mac",
+        "status": "taken",
+        "x": 41,
+        "y": 51
+      },
+      {
+        "id": "f0r11s13",
+        "kind": "mac",
+        "status": "free",
+        "x": 44,
+        "y": 50
+      },
+      {
+        "id": "f0r11s14",
+        "kind": "mac",
+        "status": "taken",
+        "x": 47,
+        "y": 51
+      },
+      {
+        "id": "f0r11s15",
+        "kind": "mac",
+        "status": "taken",
+        "x": 61,
+        "y": 50
+      },
+      {
+        "id": "f0r11s16",
+        "kind": "mac",
+        "status": "taken",
+        "x": 64,
+        "y": 51
+      },
+      {
+        "id": "f0r11s17",
+        "kind": "mac",
+        "status": "taken",
+        "x": 67,
+        "y": 50
+      },
+      {
+        "id": "f0r11s18",
+        "kind": "mac",
+        "status": "free",
+        "x": 70,
+        "y": 51
+      },
+      {
+        "id": "f0r11s19",
+        "kind": "mac",
+        "status": "taken",
+        "x": 73,
+        "y": 50
+      },
+      {
+        "id": "f0r11s20",
+        "kind": "mac",
+        "status": "taken",
+        "x": 76,
+        "y": 51
+      },
+      {
+        "id": "f0r11s21",
+        "kind": "mac",
+        "status": "taken",
+        "x": 79,
+        "y": 50
+      },
+      {
+        "id": "f0r12s1",
+        "kind": "mac",
+        "status": "taken",
+        "x": 0,
+        "y": 55
+      },
+      {
+        "id": "f0r12s2",
+        "kind": "mac",
+        "status": "taken",
+        "x": 3,
+        "y": 56
+      },
+      {
+        "id": "f0r12s3",
+        "kind": "mac",
+        "status": "free",
+        "x": 6,
+        "y": 55
+      },
+      {
+        "id": "f0r12s4",
+        "kind": "mac",
+        "status": "taken",
+        "x": 9,
+        "y": 56
+      },
+      {
+        "id": "f0r12s5",
+        "kind": "mac",
+        "status": "taken",
+        "x": 12,
+        "y": 55
+      },
+      {
+        "id": "f0r12s6",
+        "kind": "mac",
+        "status": "taken",
+        "x": 15,
+        "y": 56
+      },
+      {
+        "id": "f0r12s7",
+        "kind": "mac",
+        "status": "taken",
+        "x": 18,
+        "y": 55
+      },
+      {
+        "id": "f0r12s8",
+        "kind": "mac",
+        "status": "taken",
+        "x": 26,
+        "y": 55
+      },
+      {
+        "id": "f0r12s9",
+        "kind": "mac",
+        "status": "free",
+        "x": 29,
+        "y": 56
+      },
+      {
+        "id": "f0r12s10",
+        "kind": "mac",
+        "status": "taken",
+        "x": 32,
+        "y": 55
+      },
+      {
+        "id": "f0r12s11",
+        "kind": "mac",
+        "status": "taken",
+        "x": 35,
+        "y": 56
+      },
+      {
+        "id": "f0r12s12",
+        "kind": "mac",
+        "status": "taken",
+        "x": 38,
+        "y": 55
+      },
+      {
+        "id": "f0r12s13",
+        "kind": "mac",
+        "status": "taken",
+        "x": 41,
+        "y": 56
+      },
+      {
+        "id": "f0r12s14",
+        "kind": "mac",
+        "status": "taken",
+        "x": 44,
+        "y": 55
+      },
+      {
+        "id": "f0r12s15",
+        "kind": "mac",
+        "status": "taken",
+        "x": 47,
+        "y": 56
+      },
+      {
+        "id": "f0r12s16",
+        "kind": "mac",
+        "status": "taken",
+        "x": 50,
+        "y": 55
+      },
+      {
+        "id": "f0r12s17",
+        "kind": "mac",
+        "status": "taken",
+        "x": 61,
+        "y": 55
+      },
+      {
+        "id": "f0r12s18",
+        "kind": "mac",
+        "status": "free",
+        "x": 64,
+        "y": 56
+      },
+      {
+        "id": "f0r12s19",
+        "kind": "mac",
+        "status": "taken",
+        "x": 67,
+        "y": 55
+      },
+      {
+        "id": "f0r12s20",
+        "kind": "mac",
+        "status": "taken",
+        "x": 70,
+        "y": 56
+      },
+      {
+        "id": "f0r12s21",
+        "kind": "mac",
+        "status": "taken",
+        "x": 73,
+        "y": 55
+      },
+      {
+        "id": "f0r12s22",
+        "kind": "mac",
+        "status": "taken",
+        "x": 76,
+        "y": 56
+      },
+      {
+        "id": "f0r12s23",
+        "kind": "mac",
+        "status": "free",
+        "x": 79,
+        "y": 55
+      },
+      {
+        "id": "f0r13s1",
+        "kind": "mac",
+        "status": "free",
+        "x": 0,
+        "y": 60
+      },
+      {
+        "id": "f0r13s2",
+        "kind": "mac",
+        "status": "taken",
+        "x": 3,
+        "y": 61
+      },
+      {
+        "id": "f0r13s3",
+        "kind": "mac",
+        "status": "taken",
+        "x": 6,
+        "y": 60
+      },
+      {
+        "id": "f0r13s4",
+        "kind": "mac",
+        "status": "taken",
+        "x": 9,
+        "y": 61
+      },
+      {
+        "id": "f0r13s5",
+        "kind": "mac",
+        "status": "taken",
+        "x": 12,
+        "y": 60
+      },
+      {
+        "id": "f0r13s6",
+        "kind": "mac",
+        "status": "taken",
+        "x": 15,
+        "y": 61
+      },
+      {
+        "id": "f0r13s7",
+        "kind": "mac",
+        "status": "taken",
+        "x": 18,
+        "y": 60
+      },
+      {
+        "id": "f0r13s8",
+        "kind": "mac",
+        "status": "taken",
+        "x": 61,
+        "y": 60
+      },
+      {
+        "id": "f0r13s9",
+        "kind": "mac",
+        "status": "taken",
+        "x": 64,
+        "y": 61
+      },
+      {
+        "id": "f0r13s10",
+        "kind": "mac",
+        "status": "taken",
+        "x": 67,
+        "y": 60
+      },
+      {
+        "id": "f0r13s11",
+        "kind": "mac",
+        "status": "taken",
+        "x": 70,
+        "y": 61
+      },
+      {
+        "id": "f0r13s12",
+        "kind": "mac",
+        "status": "taken",
+        "x": 73,
+        "y": 60
+      },
+      {
+        "id": "f0r13s13",
+        "kind": "mac",
+        "status": "free",
+        "x": 76,
+        "y": 61
+      },
+      {
+        "id": "f0r13s14",
+        "kind": "mac",
+        "status": "taken",
+        "x": 79,
+        "y": 60
       }
     ],
     "zones": [
       {
-        "attributes": ["silent"],
+        "attributes": [
+          "silent"
+        ],
         "name": "Z1",
         "x": 5,
         "y": 0
@@ -219,47 +1847,47 @@
         "attributes": [],
         "name": "Z2",
         "x": 35,
-        "y": 0
+        "y": 1
       },
       {
         "attributes": [],
         "name": "Z3",
         "x": 65,
-        "y": 0
+        "y": 1
       }
     ]
   },
   "f1": {
-    "message": "",
     "attributes": [],
+    "message": "Coucou c'est F1 vide",
     "name": "F1",
     "seats": [],
     "zones": []
   },
   "f1b": {
-    "message": "",
     "attributes": [],
+    "message": "Coucou c'est F1B VIP !",
     "name": "F1B",
     "seats": [],
     "zones": []
   },
   "f2": {
-    "message": "",
     "attributes": [],
+    "message": "Coucou c'est F2 vide :(",
     "name": "F2",
     "seats": [],
     "zones": []
   },
   "f4": {
-    "message": "",
     "attributes": [],
+    "message": "Coucou c'est F4 chut",
     "name": "F4",
     "seats": [],
     "zones": []
   },
   "f6": {
-    "message": "",
     "attributes": [],
+    "message": "Coucou c'est haut",
     "name": "F6",
     "seats": [],
     "zones": []

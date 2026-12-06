@@ -25,8 +25,6 @@ pub static LAYOUT: StaticCell<LayoutLock> = StaticCell::new();
 pub static SELECTED_CLUSTER: StaticCell<Channel<CriticalSectionRawMutex, ClusterId, 8>> =
     StaticCell::new();
 
-pub mod helpers;
-
 pub struct Hub75Pins {
     // RGB data pins
     pub r1_pin: Peri<'static, PIN_0>,

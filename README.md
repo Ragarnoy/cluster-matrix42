@@ -160,7 +160,7 @@ python3 tools/mock_cluster_server.py --port 8080 --shuffle --fill f0
 ```
 
 `--shuffle` randomizes seat statuses on every request, so you can see updates arrive. `--fill f0`
-pads F0 to the 270-seat maximum to test the worst-case response size.
+pads F0 from its 261 sample seats to the 270-seat maximum to test the worst-case response size.
 
 ### Simulator
 
@@ -216,7 +216,10 @@ writes trigger and why the start order matters. Read it before changing `dma.rs`
   cluster API every 30 s (see Cluster API). It stores each cluster in the shared
   `RwLock<Layout>` under a short write lock. The WS2812 task blinks a heartbeat and, for now,
   cycles the selected cluster and flips demo seats.
-- At boot, `firmware/src/helpers.rs` provides a sample layout until the network has data.
+- At boot, `cluster_core::sample::sample_layout()` provides a sample layout until the network has
+  data. The simulator renders the same layout, and `simulator/assets/layout.json` is generated from
+  it (a `cluster-core` test fails if the two drift; regenerate with
+  `UPDATE_SAMPLE_JSON=1 cargo test -p cluster-core sample`).
 
 ### Data model (`cluster-core`)
 

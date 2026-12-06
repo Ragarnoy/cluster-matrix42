@@ -33,7 +33,7 @@ use embassy_time::{Delay, Duration, Timer, block_for, with_timeout};
 use embedded_hal_bus::spi::ExclusiveDevice;
 use firmware::{
     CORE1_STACK, DISPLAY_MEMORY, DmaChannels, EXECUTOR1, Hub75Pins, LAYOUT, LayoutLock,
-    SELECTED_CLUSTER, helpers,
+    SELECTED_CLUSTER,
 };
 use hub75_driver::{DisplayMemory, Hub75};
 use static_cell::{ConstStaticCell, StaticCell};
@@ -104,7 +104,7 @@ async fn main(spawner: Spawner) {
     let p = embassy_rp::init(embassy_rp::config::Config::new(clk_config));
 
     // Boot with sample data; network polling will overwrite later
-    let layout = helpers::create_sample_layout().unwrap_or_else(|_| {
+    let layout = cluster_core::sample::sample_layout().unwrap_or_else(|_| {
         panic!("Failed to create sample cluster layout");
     });
     info!(

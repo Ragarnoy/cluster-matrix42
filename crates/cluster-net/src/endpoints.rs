@@ -123,15 +123,15 @@ mod tests {
         assert_eq!(path.as_str(), "/cluster/f0");
     }
 
-    /// The simulator's sample layout must parse into the firmware's types with the
-    /// same deserializer `get_layout` uses.
+    /// The sample layout (generated from `cluster_core::sample`) must parse into
+    /// the firmware's types with the same deserializer `get_layout` uses.
     #[cfg(not(feature = "std"))]
     #[test]
     fn test_parse_sample_layout() {
         let json = include_bytes!("../../../simulator/assets/layout.json");
         let (layout, _) = serde_json_core::from_slice::<Layout>(json).unwrap();
         assert_eq!(layout.f0.name.as_str(), "F0");
-        assert_eq!(layout.f0.seats.len(), 29);
+        assert_eq!(layout.f0.seats.len(), 261);
         assert_eq!(layout.f0.zones.len(), 3);
         assert!(layout.f1.seats.is_empty());
     }
