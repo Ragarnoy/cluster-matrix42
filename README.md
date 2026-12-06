@@ -136,7 +136,7 @@ cargo test -p simulator
 
 `.github/workflows/minimal-ci.yml` runs on pushes to `master` and on pull requests. It runs
 `fmt`, `cargo hack check` and `clippy -D warnings` on host and embedded crates, release builds,
-and the tests above. It excludes the `tls` feature (see Known limitations).
+and the tests above.
 
 ## How it works
 
@@ -191,8 +191,8 @@ These are work in progress, not settled design:
 - **Network polling is a placeholder.** The URL is hard-coded to `https://example.com` without
   TLS. The full `/layout` response is fetched into an 8 KB buffer, which is probably too small
   for real data.
-- **`tls` doesn't compile.** `embedded-tls` 0.18 uses `der`'s heapless types without enabling
-  that feature (CI excludes `tls`).
+- **TLS is untested against a real server.** The `tls` feature compiles (`cluster-net` enables
+  `der/heapless`, which `embedded-tls` 0.18 forgets to), but `cluster_matrix` doesn't use it yet.
 - **The cluster UI and plugins are 128x128 only.** `cluster_matrix` and `plugin_test` require the
   `128` feature (`devkit` includes it). With `64`/`waveshare` only `basic_panel` builds, and the
   `graphics-common` animations are drawn for 128x128 and get cropped.
