@@ -16,15 +16,19 @@ bind_interrupts!(
 
 /// The devkit PCB with its 128x128 GBR panel.
 ///
-/// Its level shifter routes the data lines so that the data bits carry red,
-/// blue, green (GPIO1 drives B1, GPIO2 drives G1, same for the bottom half),
-/// and its address lines are rotated (GPIO6 drives E, GPIO7..10 drive A..D),
-/// so the row address is rotated left by one. The CLK/LAT swap is in
-/// [`hub75_display!`](crate::hub75_display).
+/// The panel alone is [`Gbr`](hub75_driver::wiring::Gbr): its R1/G1/B1 inputs
+/// light the blue/red/green LEDs. The board's level shifter swaps two data
+/// lines (GPIO1 drives B1, GPIO2 drives G1, same for the bottom half), so the
+/// data bits light blue, green, red. Its address lines are rotated (GPIO6
+/// drives E, GPIO7..10 drive A..D), so the row address is rotated left by one.
+/// The CLK/LAT swap is in [`hub75_display!`](crate::hub75_display).
 pub struct Devkit;
 
 impl Wiring for Devkit {
-    const DATA_BITS: [Channel; 3] = [Channel::Red, Channel::Blue, Channel::Green];
+    // Gbr's [Blue, Red, Green] with bits 1 and 2 swapped. (Master's
+    // devkit_remap swapped bits 0 and 1 instead: red showed as blue,
+    // green as red, blue as green.)
+    const DATA_BITS: [Channel; 3] = [Channel::Blue, Channel::Green, Channel::Red];
     const ADDR_ROTATE: u32 = 1;
 }
 
