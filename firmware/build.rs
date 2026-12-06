@@ -17,8 +17,10 @@ fn main() {
     // Put `memory.x` in our output directory and ensure it's
     // on the linker search path.
     let out = &PathBuf::from(env::var_os("OUT_DIR").unwrap());
+    #[allow(unused_mut)]
     let mut memory_x = include_str!("memory.x").to_string();
-    if env::var_os("CARGO_FEATURE_PLUGINS").is_some() {
+    #[cfg(feature = "plugins")]
+    {
         memory_x = with_plugin_region(&memory_x);
     }
     File::create(out.join("memory.x"))
@@ -38,6 +40,7 @@ fn main() {
     println!("cargo:rustc-link-arg-bins=-Tdefmt.x");
 }
 
+#[cfg(feature = "plugins")]
 /// With `plugins`: carve the plugin region out of the top of striped RAM and
 /// put plugin-host's `.plugin` buffer there. Plugins are linked to run at
 /// `PLUGIN_LOAD_ADDRESS`, so the buffer must sit exactly at that address.
