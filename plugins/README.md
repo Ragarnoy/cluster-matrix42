@@ -176,8 +176,7 @@ cargo build -p plugin-host --target thumbv8m.main-none-eabihf --release
 PLUGIN=plasma cargo run --release --features board-devkit,plugins --bin plugin_test
 
 # Simulator (produces shared libraries)
-cargo build -p simulator --release
-cargo run -p simulator --bin plugin_sim --release
+cargo run -p simulator --example plugin_sim --features plugin --release
 ```
 
 On hardware a plugin is linked to run at `PLUGIN_LOAD_ADDRESS` (0x20070000) with a

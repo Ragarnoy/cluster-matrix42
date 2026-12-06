@@ -76,7 +76,6 @@ tools/              mock_cluster_server.py: stand-in for the cluster API
 | `basic_panel` | Panel bring-up with `graphics-common` animations |
 | `plugin_test` | Loads a plugin from flash into RAM and runs it on the panel (needs `panel-128` and `plugins`) |
 | `eth_test` | W6100 + `cluster-net` test: DHCP, then HTTP (and HTTPS with `tls`) requests. Own wiring, see above |
-| `w6100_probe` | W6100 SPI bring-up probe (on branch `wip/w6100-probe`) |
 
 ## Building
 
