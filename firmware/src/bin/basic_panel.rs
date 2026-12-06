@@ -59,6 +59,20 @@ async fn matrix_task(mut display: Display) {
         }
 
         // Measure animation frame drawing time
+        // Brightness test: ramp 255 -> 16 -> 255 over 512 frames. set_brightness
+        // rescales the OE timing, so it applies without redrawing.
+        let phase = (frame_counter % 512) as u16;
+        let level = if phase < 256 {
+            255 - phase
+        } else {
+            phase - 256
+        };
+        let brightness = level.max(16) as u8;
+        display.set_brightness(brightness);
+        if frame_counter.is_multiple_of(60) {
+            info!("Brightness: {}", brightness);
+        }
+
         let anim_start = embassy_time::Instant::now();
 
         // animations::quadrant::draw_animation_frame(&mut display, frame_counter).unwrap();
