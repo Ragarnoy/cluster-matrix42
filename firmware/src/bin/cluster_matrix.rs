@@ -6,10 +6,11 @@
 #![no_std]
 #![no_main]
 
+use cluster_core::models::Cluster;
 use cluster_core::types::ClusterId;
 use cluster_core::visualization::ClusterRenderer;
 use core::ptr::addr_of_mut;
-use defmt::{Debug2Format, info, unwrap, warn};
+use defmt::{Debug2Format, Display2Format, info, unwrap, warn};
 use embassy_executor::{Executor, Spawner};
 use embassy_futures::yield_now;
 use embassy_net::StackResources;
@@ -35,7 +36,7 @@ use firmware::{
     SELECTED_CLUSTER, helpers,
 };
 use hub75_driver::{DisplayMemory, Hub75};
-use static_cell::StaticCell;
+use static_cell::{ConstStaticCell, StaticCell};
 use {defmt_rtt as _, panic_probe as _};
 
 // The cluster UI is laid out for a fixed canvas; the panel's logical size must match it.
@@ -45,6 +46,40 @@ const _: () = assert!(
             == cluster_core::visualization::display::DISPLAY_HEIGHT as usize,
     "cluster_matrix needs a panel whose logical size matches the cluster UI canvas"
 );
+
+/// Base URL of the cluster API, set at build time, e.g.
+/// `CLUSTER_API_URL=http://10.0.0.5:8080 cargo run --release --features devkit --bin cluster_matrix`.
+/// Unset or empty: the firmware runs on the built-in sample layout and never polls.
+const CLUSTER_API_URL: Option<&str> = match option_env!("CLUSTER_API_URL") {
+    Some(url) if !url.is_empty() => Some(url),
+    _ => None,
+};
+
+/// Time between two polling rounds (one request per cluster per round).
+const POLL_INTERVAL_SECS: u64 = 30;
+
+const fn starts_with_http(url: &str) -> bool {
+    let (url, prefix) = (url.as_bytes(), b"http://");
+    if url.len() < prefix.len() {
+        return false;
+    }
+    let mut i = 0;
+    while i < prefix.len() {
+        if url[i] != prefix[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+// TLS is not wired into the firmware: reject https:// (or a typo) at build time.
+const _: () = if let Some(url) = CLUSTER_API_URL {
+    assert!(
+        starts_with_http(url),
+        "CLUSTER_API_URL must start with http:// (the firmware has no TLS)"
+    );
+};
 
 bind_interrupts!(struct Irqs1 {
     PIO1_IRQ_0 => pio::InterruptHandler<PIO1>;
@@ -182,18 +217,19 @@ async fn display_task(
     info!("Hub75 driver initialized");
 
     let mut frame_counter: u32 = 0;
+    let mut skipped_frames: u32 = 0;
     let mut last_time = embassy_time::Instant::now();
     let mut renderer = ClusterRenderer::new();
 
     loop {
         let current_time = embassy_time::Instant::now();
-        let elapsed = current_time.duration_since(last_time);
-        let micros = elapsed.as_micros();
-        let fps = if micros > 0 { 1_000_000 / micros } else { 0 };
+        let micros = current_time.duration_since(last_time).as_micros();
+        let fps = 1_000_000u64.checked_div(micros).unwrap_or(0);
         last_time = current_time;
 
         if frame_counter.is_multiple_of(60) {
-            info!("FPS: {}", fps);
+            info!("FPS: {}, skipped (layout busy): {}", fps, skipped_frames);
+            skipped_frames = 0;
             if let Ok(cluster_id) = receiver.try_receive() {
                 info!("Selected cluster: {:?}", Debug2Format(&cluster_id));
                 renderer.set_selected_cluster(cluster_id);
@@ -202,15 +238,25 @@ async fn display_task(
 
         let anim_start = embassy_time::Instant::now();
 
-        if let Ok(layout) = layout.try_read() {
-            match renderer.render_frame(&mut display, &layout, frame_counter) {
-                Ok(()) => {}
-                Err(_) => {
+        // Hold the read guard only while drawing: commit() can wait up to a full
+        // scan and must not keep the network task from storing new data.
+        let drawn = match layout.try_read() {
+            Ok(layout) => {
+                if renderer
+                    .render_frame(&mut display, &layout, frame_counter)
+                    .is_err()
+                {
                     info!("Failed to draw cluster frame");
                     display.draw_test_pattern();
                 }
+                true
             }
+            // A writer is storing a cluster (a short copy): keep showing the
+            // previous frame and try again.
+            Err(_) => false,
+        };
 
+        if drawn {
             let anim_time = anim_start.elapsed();
 
             let commit_start = embassy_time::Instant::now();
@@ -225,10 +271,11 @@ async fn display_task(
                 );
             }
         } else {
-            warn!("Failed to read layout");
+            skipped_frames = skipped_frames.wrapping_add(1);
         }
 
         frame_counter = frame_counter.wrapping_add(1);
+        yield_now().await;
     }
 }
 
@@ -236,16 +283,12 @@ async fn display_task(
 // Ethernet + network polling (Core 1)
 // ---------------------------------------------------------------------------
 
+/// SPI device the W6100 sits on.
+type W6100Spi = ExclusiveDevice<Spi<'static, SPI0, Async>, Output<'static>, Delay>;
+type W6100Runner = Runner<'static, W6100, W6100Spi, Input<'static>, Output<'static>>;
+
 #[embassy_executor::task]
-async fn ethernet_task(
-    runner: Runner<
-        'static,
-        W6100,
-        ExclusiveDevice<Spi<'static, SPI0, Async>, Output<'static>, Delay>,
-        Input<'static>,
-        Output<'static>,
-    >,
-) -> ! {
+async fn ethernet_task(runner: W6100Runner) -> ! {
     runner.run().await
 }
 
@@ -259,7 +302,7 @@ async fn net_task(mut runner: embassy_net::Runner<'static, Device<'static>>) -> 
 #[embassy_executor::task]
 async fn ethernet_init_task(
     spawner: Spawner,
-    spi_dev: ExclusiveDevice<Spi<'static, SPI0, Async>, Output<'static>, Delay>,
+    spi_dev: W6100Spi,
     w6100_int: Input<'static>,
     w6100_reset: Output<'static>,
     layout: &'static LayoutLock,
@@ -295,18 +338,21 @@ async fn ethernet_init_task(
     // This task exits here — its future is freed.
 }
 
-/// Waits for DHCP, then polls the cluster API periodically.
+/// Waits for DHCP, then polls the cluster API: one `GET /cluster/{id}` per
+/// cluster, every `POLL_INTERVAL_SECS`.
 #[embassy_executor::task]
 async fn network_poll_task(stack: embassy_net::Stack<'static>, layout: &'static LayoutLock) {
+    let Some(base_url) = CLUSTER_API_URL else {
+        warn!("CLUSTER_API_URL was not set at build time: network polling disabled");
+        return;
+    };
+
     info!("Waiting for DHCP...");
-    loop {
-        if let Some(config) = stack.config_v4() {
-            info!("Network configured!");
-            info!("  IP: {:?}", config.address.address());
-            info!("  GW: {:?}", config.gateway);
-            break;
-        }
-        yield_now().await;
+    stack.wait_config_up().await;
+    if let Some(config) = stack.config_v4() {
+        info!("Network configured!");
+        info!("  IP: {:?}", config.address.address());
+        info!("  GW: {:?}", config.gateway);
     }
 
     Timer::after_secs(2).await;
@@ -315,38 +361,50 @@ async fn network_poll_task(stack: embassy_net::Stack<'static>, layout: &'static 
     let tcp = TcpClient::new(stack, TCP_STATE.init(TcpClientState::new()));
     let dns = DnsSocket::new(stack);
 
-    info!("Starting network polling...");
+    // Headers + body of one cluster response. Const-initialised so the 24 KB
+    // never passes through core 1's stack.
+    static RESPONSE_BUFFER: ConstStaticCell<[u8; cluster_net::CLUSTER_BUFFER_SIZE]> =
+        ConstStaticCell::new([0; cluster_net::CLUSTER_BUFFER_SIZE]);
+    let buffer = RESPONSE_BUFFER.take();
+
+    info!("Polling {} every {}s", base_url, POLL_INTERVAL_SECS);
     loop {
-        match poll_cluster_data(&tcp, &dns, layout).await {
-            Ok(()) => info!("Poll successful"),
-            Err(()) => warn!("Poll failed"),
+        let mut updated = 0;
+        for id in ClusterId::ALL {
+            match fetch_cluster(&tcp, &dns, base_url, id, buffer).await {
+                Ok(cluster) => {
+                    // The write guard is held only for this copy (~7 KB).
+                    if let Some(slot) = layout.write().await.cluster_mut(id) {
+                        *slot = cluster;
+                        updated += 1;
+                    }
+                }
+                // The cluster keeps its previous data.
+                Err(e) => warn!("Fetching cluster {} failed: {}", Display2Format(&id), e),
+            }
         }
-        Timer::after_secs(30).await;
+        info!(
+            "Poll: {}/{} clusters updated",
+            updated,
+            ClusterId::ALL.len()
+        );
+        Timer::after_secs(POLL_INTERVAL_SECS).await;
     }
 }
 
-async fn poll_cluster_data<T: embedded_nal_async::TcpConnect, D: embedded_nal_async::Dns>(
+async fn fetch_cluster<T: embedded_nal_async::TcpConnect, D: embedded_nal_async::Dns>(
     tcp: &T,
     dns: &D,
-    layout: &LayoutLock,
-) -> Result<(), ()> {
+    base_url: &str,
+    id: ClusterId,
+    buffer: &mut [u8],
+) -> Result<Cluster, cluster_net::Error> {
     use cluster_net::client::{Client, ClientConfig};
     use cluster_net::endpoints::Endpoints;
 
-    // TODO: make this configurable
-    let config = ClientConfig::new("https://example.com").map_err(|_| ())?;
-    let mut client: Client<'_, _, _, 8192> = Client::new(config, tcp, dns);
-
-    let mut buffer = [0u8; 8192];
-    let new_layout = Endpoints::get_layout(&mut client, &mut buffer)
-        .await
-        .map_err(|_| ())?;
-
-    let mut lock = layout.write().await;
-    *lock = new_layout;
-    info!("Layout updated from network");
-
-    Ok(())
+    let config: ClientConfig = ClientConfig::new(base_url)?;
+    let mut client = Client::new(config, tcp, dns);
+    Endpoints::get_cluster(&mut client, id, buffer).await
 }
 
 // ---------------------------------------------------------------------------
