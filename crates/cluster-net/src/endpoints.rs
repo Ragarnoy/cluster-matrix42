@@ -28,8 +28,8 @@ impl Endpoints {
     /// let cluster = Endpoints::get_cluster(client, ClusterId::F0, &mut buffer).await.unwrap();
     /// # }
     /// ```
-    pub async fn get_cluster<'c, 'a, T: TcpConnect, D: Dns, const BUF_SIZE: usize>(
-        client: &'c mut Client<'a, T, D, BUF_SIZE>,
+    pub async fn get_cluster<'c, 'a, T: TcpConnect, D: Dns>(
+        client: &'c mut Client<'a, T, D>,
         cluster_id: ClusterId,
         buffer: &mut [u8],
     ) -> Result<Cluster> {
@@ -59,6 +59,10 @@ impl Endpoints {
 
     /// Get complete layout with all clusters
     ///
+    /// Prefer [`Self::get_cluster`] on embedded targets: the response for a full
+    /// layout is several times [`crate::CLUSTER_BUFFER_SIZE`], and the returned
+    /// `Layout` is ~40 KB on the stack.
+    ///
     /// # Arguments
     /// * `client` - HTTP client instance
     /// * `buffer` - Buffer for HTTP response (should be large enough for the entire layout)
@@ -72,8 +76,8 @@ impl Endpoints {
     /// let layout = Endpoints::get_layout(client, &mut buffer).await.unwrap();
     /// # }
     /// ```
-    pub async fn get_layout<'c, 'a, T: TcpConnect, D: Dns, const BUF_SIZE: usize>(
-        client: &'c mut Client<'a, T, D, BUF_SIZE>,
+    pub async fn get_layout<'c, 'a, T: TcpConnect, D: Dns>(
+        client: &'c mut Client<'a, T, D>,
         buffer: &mut [u8],
     ) -> Result<Layout> {
         // Make request
@@ -97,8 +101,8 @@ impl Endpoints {
     /// * `client` - HTTP client instance
     /// * `cluster_id` - The cluster ID to poll
     /// * `buffer` - Buffer for HTTP response
-    pub async fn poll_cluster<'c, 'a, T: TcpConnect, D: Dns, const BUF_SIZE: usize>(
-        client: &'c mut Client<'a, T, D, BUF_SIZE>,
+    pub async fn poll_cluster<'c, 'a, T: TcpConnect, D: Dns>(
+        client: &'c mut Client<'a, T, D>,
         cluster_id: ClusterId,
         buffer: &mut [u8],
     ) -> Result<Cluster> {

@@ -173,7 +173,7 @@ async fn test_http_client<T: embedded_nal_async::TcpConnect, D: embedded_nal_asy
     };
 
     // Create HTTP client
-    let mut client: Client<'_, _, _, 8192> = Client::new(config, tcp, dns);
+    let mut client: Client<'_, _, _> = Client::new(config, tcp, dns);
 
     // Test 1: Fetch cluster F0
     info!("Test 1: Fetching cluster F0...");
@@ -236,7 +236,10 @@ async fn test_https_client<T: embedded_nal_async::TcpConnect, D: embedded_nal_as
 
     let mut rx_buffer = [0u8; TLS_BUFFER_SIZE];
     let mut tx_buffer = [0u8; TLS_BUFFER_SIZE];
-    let tls = create_tls_config(&mut rx_buffer, &mut tx_buffer);
+    // ROSC jitter, not a CSPRNG: fine for this hardware test, but production
+    // TLS should seed from the RP2350 TRNG.
+    let seed = RoscRng.next_u64();
+    let tls = create_tls_config(seed, &mut rx_buffer, &mut tx_buffer);
 
     let config = match ClientConfig::new("https://example.com") {
         Ok(cfg) => cfg.with_timeout(10000),
@@ -246,7 +249,7 @@ async fn test_https_client<T: embedded_nal_async::TcpConnect, D: embedded_nal_as
         }
     };
 
-    let mut client: Client<'_, _, _, 8192> = Client::new_with_tls(config, tcp, dns, tls);
+    let mut client: Client<'_, _, _> = Client::new_with_tls(config, tcp, dns, tls);
 
     info!("Test: Fetching cluster via HTTPS...");
     let mut buffer = [0u8; 8192];
@@ -271,7 +274,7 @@ async fn poll_cluster_data<T: embedded_nal_async::TcpConnect, D: embedded_nal_as
     dns: &D,
 ) -> Result<(), ()> {
     let config = ClientConfig::new(TEST_SERVER_URL).map_err(|_| ())?;
-    let mut client: Client<'_, _, _, 8192> = Client::new(config, tcp, dns);
+    let mut client: Client<'_, _, _> = Client::new(config, tcp, dns);
 
     let mut buffer = [0u8; 8192];
     let cluster = Endpoints::poll_cluster(&mut client, ClusterId::F0, &mut buffer)

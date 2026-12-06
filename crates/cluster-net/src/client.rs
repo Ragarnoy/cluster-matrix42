@@ -35,12 +35,12 @@ impl<const URL_LEN: usize> ClientConfig<URL_LEN> {
 }
 
 /// HTTP client for cluster API
-pub struct Client<'a, T: TcpConnect, D: Dns, const BUF_SIZE: usize = 8192> {
+pub struct Client<'a, T: TcpConnect, D: Dns> {
     config: ClientConfig,
     http_client: HttpClient<'a, T, D>,
 }
 
-impl<'a, T: TcpConnect, D: Dns, const BUF_SIZE: usize> Client<'a, T, D, BUF_SIZE> {
+impl<'a, T: TcpConnect, D: Dns> Client<'a, T, D> {
     /// Create a new HTTP client (without TLS)
     ///
     /// # Arguments
@@ -72,10 +72,11 @@ impl<'a, T: TcpConnect, D: Dns, const BUF_SIZE: usize> Client<'a, T, D, BUF_SIZE
     /// # ) {
     /// let mut rx_buf = [0u8; TLS_BUFFER_SIZE];
     /// let mut tx_buf = [0u8; TLS_BUFFER_SIZE];
-    /// let tls = create_tls_config(&mut rx_buf, &mut tx_buf);
+    /// let seed = 0x1234_5678_9abc_def0; // use a hardware RNG
+    /// let tls = create_tls_config(seed, &mut rx_buf, &mut tx_buf);
     ///
     /// let config: ClientConfig<128> = ClientConfig::new("https://api.example.com").unwrap();
-    /// let mut client: Client<'_, T, D, 8192> = Client::new_with_tls(config, tcp, dns, tls);
+    /// let mut client: Client<'_, T, D> = Client::new_with_tls(config, tcp, dns, tls);
     /// # }
     /// # }
     /// ```
@@ -96,10 +97,11 @@ impl<'a, T: TcpConnect, D: Dns, const BUF_SIZE: usize> Client<'a, T, D, BUF_SIZE
     ///
     /// # Arguments
     /// * `path` - The API path to request (e.g., "/cluster/f0")
-    /// * `buffer` - Buffer to store the response body
+    /// * `buffer` - Holds the response headers and the whole body
     ///
     /// # Returns
-    /// The number of bytes read into the buffer
+    /// The response body, borrowed from `buffer`. A response that doesn't fit
+    /// fails with [`Error::BufferTooSmall`].
     pub async fn get<'buf>(&mut self, path: &str, buffer: &'buf mut [u8]) -> Result<&'buf [u8]> {
         // Construct full URL
         let mut url: String<{ crate::MAX_URL_LENGTH }> = String::new();
@@ -125,7 +127,7 @@ impl<'a, T: TcpConnect, D: Dns, const BUF_SIZE: usize> Client<'a, T, D, BUF_SIZE
         let response = request_with_headers
             .send(buffer)
             .await
-            .map_err(|_| Error::ConnectionError)?;
+            .map_err(|e| map_reqwless_error(e, Error::ConnectionError))?;
 
         // Check status code
         let status = response.status;
@@ -140,7 +142,7 @@ impl<'a, T: TcpConnect, D: Dns, const BUF_SIZE: usize> Client<'a, T, D, BUF_SIZE
             .body()
             .read_to_end()
             .await
-            .map_err(|_| Error::HttpError)?;
+            .map_err(|e| map_reqwless_error(e, Error::HttpError))?;
 
         #[cfg(feature = "defmt")]
         defmt::debug!("Response: {} bytes", body.len());
@@ -151,5 +153,14 @@ impl<'a, T: TcpConnect, D: Dns, const BUF_SIZE: usize> Client<'a, T, D, BUF_SIZE
     /// Get the client configuration
     pub fn config(&self) -> &ClientConfig {
         &self.config
+    }
+}
+
+/// Keep the one reqwless error callers can act on (a too-small buffer);
+/// everything else collapses to `fallback`.
+fn map_reqwless_error(e: reqwless::Error, fallback: Error) -> Error {
+    match e {
+        reqwless::Error::BufferTooSmall => Error::BufferTooSmall,
+        _ => fallback,
     }
 }
