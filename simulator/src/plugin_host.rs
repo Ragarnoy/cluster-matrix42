@@ -132,12 +132,12 @@ impl SimulatorPluginRuntime {
     }
 
     /// Get elapsed milliseconds since runtime creation
-    pub fn millis(&self) -> u32 {
+    fn millis(&self) -> u32 {
         self.start_time.elapsed().as_millis() as u32
     }
 
     /// Get a random number using xorshift
-    pub fn random(&mut self) -> u32 {
+    fn random(&mut self) -> u32 {
         self.rng_state ^= self.rng_state << 13;
         self.rng_state ^= self.rng_state >> 17;
         self.rng_state ^= self.rng_state << 5;

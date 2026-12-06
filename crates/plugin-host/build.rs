@@ -323,7 +323,7 @@ fn compile_rust_plugin(rust_plugin_dir: &Path, out_dir: &Path, name: &str) -> Re
 fn generate_empty_plugin_list(out_dir: &Path) {
     let code = r#"
         #[cfg(target_arch = "arm")]
-        pub mod plugins {}
+        mod plugins {}
 
         pub const fn get_plugin_list() -> &'static [(&'static str, &'static [u8])] {
             &[]
@@ -335,12 +335,12 @@ fn generate_empty_plugin_list(out_dir: &Path) {
 fn generate_plugin_includes(out_dir: &Path, plugins: &[String]) {
     use core::fmt::Write;
     let out_dir_disp = out_dir.display();
-    let mut code = String::from("pub mod plugins {\n");
+    let mut code = String::from("mod plugins {\n");
     for plugin in plugins {
         let upper = plugin.to_uppercase().replace('-', "_");
         writeln!(
             code,
-            "    pub const {upper}_BYTES: &[u8] = include_bytes!(\"{out_dir_disp}/{plugin}.bin\");"
+            "    pub(super) const {upper}_BYTES: &[u8] = include_bytes!(\"{out_dir_disp}/{plugin}.bin\");"
         )
         .unwrap();
     }

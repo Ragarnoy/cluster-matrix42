@@ -17,7 +17,7 @@ use reqwless::client::TlsConfig;
 #[derive(Debug, Clone)]
 pub struct ClientConfig<const URL_LEN: usize = 128> {
     /// Base URL of the cluster API server, without a trailing slash
-    pub base_url: String<URL_LEN>,
+    base_url: String<URL_LEN>,
 }
 
 impl<const URL_LEN: usize> ClientConfig<URL_LEN> {

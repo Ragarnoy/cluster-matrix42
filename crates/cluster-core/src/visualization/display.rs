@@ -43,7 +43,6 @@ pub const CLUSTER_RIGHT_MARGIN: u32 = 6;
 pub const STATUS_BAR_HEIGHT: u32 = 8; // Estimated from image
 pub const STATUS_BAR_BOTTOM_MARGIN: u32 = 3;
 pub const STATUS_BAR_SIDE_MARGIN: u32 = 3;
-pub const FLOOR_TO_STATUS_GAP: u32 = 14;
 
 /// Calculated positions
 pub const FLOOR_TEXT_Y: u32 = HEADER_HEIGHT + HEADER_TO_FLOOR_TEXT_GAP;
@@ -55,9 +54,6 @@ pub const CLUSTER_AREA_WIDTH: u32 = DISPLAY_WIDTH - CLUSTER_AREA_X - CLUSTER_RIG
 
 /// Status bar positioning
 pub const STATUS_BAR_Y: u32 = DISPLAY_HEIGHT - STATUS_BAR_HEIGHT - STATUS_BAR_BOTTOM_MARGIN;
-pub const STATUS_BAR_CONTENT_Y: u32 = FLOOR_BARS_Y
-    + (FLOOR_INDICATOR_COUNT as u32 * (MOTD_LINE_HEIGHT + FLOOR_BAR_SPACING))
-    + FLOOR_TO_STATUS_GAP;
 
 /// Derived cluster area height
 pub const CLUSTER_AREA_HEIGHT: u32 = STATUS_BAR_Y - CLUSTER_AREA_Y;
@@ -70,7 +66,6 @@ pub const FLOOR_TEXT_BASELINE_Y: i32 = (FLOOR_TEXT_Y + MOTD_LINE_HEIGHT) as i32;
 /// Main display layout regions for the 128x128 matrix
 #[derive(Clone, Copy, Debug)]
 pub struct DisplayLayout {
-    pub header: Rectangle,       // MOTD area
     pub floor_info: Rectangle,   // Left side floor indicator
     pub cluster_area: Rectangle, // Main cluster visualization
     pub status_bar: Rectangle,   // Bottom occupancy bar
@@ -79,7 +74,6 @@ pub struct DisplayLayout {
 impl DisplayLayout {
     pub const fn new() -> Self {
         Self {
-            header: Rectangle::new(Point::new(0, 0), Size::new(DISPLAY_WIDTH, HEADER_HEIGHT)),
             floor_info: Rectangle::new(
                 Point::new(FLOOR_INFO_LEFT_MARGIN as i32, FLOOR_TEXT_Y as i32),
                 Size::new(FLOOR_INFO_WIDTH, STATUS_BAR_Y - FLOOR_TEXT_Y),
@@ -115,7 +109,6 @@ pub mod visual {
 
     /// Background colors
     pub const BACKGROUND: Rgb565 = Rgb565::BLACK;
-    pub const HEADER_BG: Rgb565 = Rgb565::BLACK;
     pub const FLOOR_INDICATOR_BG: Rgb565 = Rgb565::new(2, 2, 2);
 
     /// UI element colors
@@ -123,8 +116,6 @@ pub mod visual {
     pub const FLOOR_INACTIVE: Rgb565 = Rgb565::CSS_GRAY;
     pub const FLOOR_SELECTED: Rgb565 = Rgb565::WHITE;
     pub const FLOOR_UNSELECTED: Rgb565 = Rgb565::CSS_DARK_GRAY;
-    pub const FLOOR_OCCUPANCY_BAR: Rgb565 = Rgb565::WHITE;
-    pub const ZONE_SEPARATOR: Rgb565 = Rgb565::YELLOW;
 
     /// Status bar colors
     pub const STATUS_BAR_BG: Rgb565 = Rgb565::CSS_GRAY;
@@ -134,5 +125,4 @@ pub mod visual {
 
     /// Seat rendering constants
     pub const SEAT_SIZE: u32 = 2;
-    pub const ZONE_GAP: u32 = 4;
 }

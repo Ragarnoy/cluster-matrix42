@@ -79,7 +79,7 @@ because RX is *line-paced* rather than CPU-paced:
 buffer access any more; `set_pixel` also applies gamma and the board's `Wiring`.
 
 Content sizes are fixed by design: the cluster UI canvas
-(`cluster_core::visualization::display::DISPLAY_WIDTH/HEIGHT`) and the plugin framebuffer
+(`cluster_core::visualization::DISPLAY_WIDTH/HEIGHT`) and the plugin framebuffer
 (`plugin_api::DISPLAY_WIDTH/HEIGHT`, part of the C ABI) are both 128x128. `cluster_matrix` and
 `plugin_test` therefore require `panel-128` (`plugin_test` also `plugins`) and have a
 compile-time assert that the panel's logical size matches.

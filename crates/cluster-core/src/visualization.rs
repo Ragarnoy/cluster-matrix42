@@ -1,11 +1,11 @@
 //! Cluster visualization system
 
-pub mod display;
-pub mod renderer;
+mod display;
+mod renderer;
 
 // Re-export commonly used types for convenience
 use crate::models::Layout;
-pub use display::{DEFAULT_LAYOUT, DisplayLayout};
+pub use display::{DISPLAY_HEIGHT, DISPLAY_WIDTH};
 use embedded_graphics::{pixelcolor::Rgb565, prelude::*};
 pub use renderer::ClusterRenderer;
 

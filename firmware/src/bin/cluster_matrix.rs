@@ -38,9 +38,8 @@ use {defmt_rtt as _, panic_probe as _};
 
 // The cluster UI is laid out for a fixed canvas; the panel's logical size must match it.
 const _: () = assert!(
-    hub75_driver::LOGICAL_WIDTH == cluster_core::visualization::display::DISPLAY_WIDTH as usize
-        && hub75_driver::LOGICAL_HEIGHT
-            == cluster_core::visualization::display::DISPLAY_HEIGHT as usize,
+    hub75_driver::LOGICAL_WIDTH == cluster_core::visualization::DISPLAY_WIDTH as usize
+        && hub75_driver::LOGICAL_HEIGHT == cluster_core::visualization::DISPLAY_HEIGHT as usize,
     "cluster_matrix needs a panel whose logical size matches the cluster UI canvas"
 );
 
