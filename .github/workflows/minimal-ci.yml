@@ -85,6 +85,7 @@ jobs:
           cargo test -p graphics-common --features std
           cargo test -p cluster-core --features std
           cargo test -p cluster-net
+          cargo test -p cluster-net
       - name: Check binary size
         if: github.event_name == 'pull_request'
         shell: bash

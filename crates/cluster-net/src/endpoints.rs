@@ -118,4 +118,29 @@ mod tests {
         path.push_str("f0").unwrap();
         assert_eq!(path.as_str(), "/cluster/f0");
     }
+
+    /// The simulator's sample layout must parse into the firmware's types with the
+    /// same deserializer `get_layout` uses.
+    #[cfg(not(feature = "std"))]
+    #[test]
+    fn test_parse_sample_layout() {
+        let json = include_bytes!("../../../simulator/assets/layout.json");
+        let (layout, _) = serde_json_core::from_slice::<Layout>(json).unwrap();
+        assert_eq!(layout.f0.name.as_str(), "F0");
+        assert_eq!(layout.f0.seats.len(), 29);
+        assert_eq!(layout.f0.zones.len(), 3);
+        assert!(layout.f1.seats.is_empty());
+    }
+
+    /// A single cluster, as `get_cluster` receives it.
+    #[cfg(not(feature = "std"))]
+    #[test]
+    fn test_parse_cluster() {
+        let json = br#"{"message":"Hi","attributes":["silent"],"name":"F2",
+            "seats":[{"id":"f2r1s1","kind":"mac","status":"free","x":1,"y":2}],"zones":[]}"#;
+        let (cluster, _) = serde_json_core::from_slice::<Cluster>(json).unwrap();
+        assert_eq!(cluster.name.as_str(), "F2");
+        assert_eq!(cluster.seats[0].id.as_str(), "f2r1s1");
+        assert_eq!((cluster.seats[0].x, cluster.seats[0].y), (1, 2));
+    }
 }

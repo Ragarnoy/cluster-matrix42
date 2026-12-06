@@ -22,7 +22,7 @@ der = { version = "0.8", default-features = false, features = ["heapless"], opti
 
 # Serialization
 serde = { workspace = true }
-serde-json-core = "0.6"
+serde-json-core = "0.7"
 
 # No-std data structures
 heapless = { workspace = true }
