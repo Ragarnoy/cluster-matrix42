@@ -225,24 +225,27 @@ impl PluginRuntime {
     }
 }
 
-// Graphics functions with bounds checking
+// Graphics functions with bounds checking.
+//
+// These stay `const` and silent: out-of-bounds pixels are clipped, which is
+// normal for shapes partly off-screen. Logging lives in the `gfx_*` C wrappers,
+// so it only reports out-of-bounds calls a plugin made directly.
+const fn in_bounds(x: i32, y: i32) -> bool {
+    x >= 0 && x < DISPLAY_WIDTH as i32 && y >= 0 && y < DISPLAY_HEIGHT as i32
+}
+
 const fn set_pixel(runtime: &mut PluginRuntime, x: i32, y: i32, color: u16) {
-    if x >= 0 && x < DISPLAY_WIDTH as i32 && y >= 0 && y < DISPLAY_HEIGHT as i32 {
+    if in_bounds(x, y) {
         let idx = (y as usize) * DISPLAY_WIDTH + (x as usize);
         runtime.framebuffer.pixels[idx] = color;
-    } else {
-        #[cfg(feature = "defmt")]
-        defmt::trace!("set_pixel out of bounds: ({}, {})", x, y);
     }
 }
 
 const fn get_pixel(runtime: &PluginRuntime, x: i32, y: i32) -> u16 {
-    if x >= 0 && x < DISPLAY_WIDTH as i32 && y >= 0 && y < DISPLAY_HEIGHT as i32 {
+    if in_bounds(x, y) {
         let idx = (y as usize) * DISPLAY_WIDTH + (x as usize);
         runtime.framebuffer.pixels[idx]
     } else {
-        #[cfg(feature = "defmt")]
-        defmt::trace!("get_pixel out of bounds: ({}, {})", x, y);
         0
     }
 }
@@ -362,6 +365,10 @@ fn blit(runtime: &mut PluginRuntime, x: i32, y: i32, w: i32, h: i32, data: *cons
 
 // C API wrappers
 unsafe extern "C" fn gfx_set_pixel(x: i32, y: i32, color: u16) {
+    #[cfg(feature = "defmt")]
+    if !in_bounds(x, y) {
+        defmt::trace!("set_pixel out of bounds: ({}, {})", x, y);
+    }
     unsafe {
         if let Some(runtime) = RUNTIME_PTR {
             set_pixel(&mut *runtime, x, y, color);
@@ -370,6 +377,10 @@ unsafe extern "C" fn gfx_set_pixel(x: i32, y: i32, color: u16) {
 }
 
 unsafe extern "C" fn gfx_get_pixel(x: i32, y: i32) -> u16 {
+    #[cfg(feature = "defmt")]
+    if !in_bounds(x, y) {
+        defmt::trace!("get_pixel out of bounds: ({}, {})", x, y);
+    }
     unsafe { RUNTIME_PTR.map_or(0, |runtime| get_pixel(&*runtime, x, y)) }
 }
 
