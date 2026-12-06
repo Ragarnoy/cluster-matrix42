@@ -109,10 +109,11 @@ cargo run --release --features devkit --bin cluster_matrix
 cargo run --release --features 128    --bin basic_panel
 ```
 
-Logs come over RTT via `defmt`. `DEFMT_LOG=debug` is the default.
+Logs come over RTT via `defmt`. `DEFMT_LOG=debug` is the default; override it in the shell
+(e.g. `DEFMT_LOG=trace cargo run ...`).
 
-> Don't set `CARGO_TARGET_DIR` for firmware builds. `plugin-host/build.rs` runs a nested
-> `cargo build` that then waits on the parent's build lock forever.
+Building firmware also builds the example plugins: `plugin-host/build.rs` runs a nested
+`cargo build` of `plugins/plugin-examples-rust` into that workspace's own `target/`.
 
 ### Simulator
 
@@ -196,7 +197,6 @@ These are work in progress, not settled design:
 - **The cluster UI and plugins are 128x128 only.** `cluster_matrix` and `plugin_test` require the
   `128` feature (`devkit` includes it). With `64`/`waveshare` only `basic_panel` builds, and the
   `graphics-common` animations are drawn for 128x128 and get cropped.
-- **Embassy follows git HEAD** (pinned only by `Cargo.lock`).
 - **`commit()` busy-waits** up to one scan and blocks the core-0 executor.
 - **Firmware clippy fails** on `master` with three `manual checked division` errors (FPS
   calculation).
