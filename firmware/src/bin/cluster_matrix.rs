@@ -418,8 +418,11 @@ async fn ws2812_task(
 
         if counter % 10 == 1 {
             let mut lock = layout.write().await;
-            let seat_number = counter % lock.f0.seats.len();
-            if let Some(status) = lock.f0.seats.get_mut(seat_number) {
+            let f0 = lock
+                .cluster_mut(ClusterId::F0)
+                .expect("F0 is a real cluster");
+            let seat_number = counter % f0.seats.len();
+            if let Some(status) = f0.seats.get_mut(seat_number) {
                 info!("Core 1 - Changing status of seat {}", seat_number);
                 status.status = !status.status;
             } else {

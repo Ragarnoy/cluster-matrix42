@@ -5,7 +5,7 @@ edition = "2024"
 
 [features]
 default = []
-std = ["serde/std", "cluster-core/std"]
+std = ["serde/std"]
 defmt = ["dep:defmt", "reqwless/defmt"]
 tls = ["reqwless/embedded-tls", "dep:embedded-tls", "dep:der"]
 

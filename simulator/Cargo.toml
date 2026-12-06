@@ -9,7 +9,7 @@ embedded-graphics-simulator = "0.8.0"
 embedded-graphics = { workspace = true }
 
 # Shared animation logic
-cluster-core = { workspace = true, features = ["std"] }
+cluster-core = { workspace = true }
 graphics-common = { workspace = true }
 
 # Plugin system (optional)

@@ -1,8 +1,5 @@
 #![no_std]
 
-#[cfg(feature = "std")]
-extern crate std;
-
 pub mod constants;
 pub mod models;
 pub mod sample;

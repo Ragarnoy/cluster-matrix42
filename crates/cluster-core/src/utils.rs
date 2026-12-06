@@ -44,10 +44,7 @@ macro_rules! zone {
                 #[allow(unused_mut)]
                 let mut attrs = AttributeVec::new();
                 $(
-                    #[allow(unused_must_use)]
-                    {
-                        attrs.push($attr);
-                    }
+                    attrs.push($attr).expect("too many attributes (MAX_ATTRIBUTES)");
                 )*
                 attrs
             },
@@ -94,10 +91,7 @@ macro_rules! cluster {
                 #[allow(unused_mut)]
                 let mut attrs = AttributeVec::new();
                 $(
-                    #[allow(unused_must_use)]
-                    {
-                        attrs.push($attr);
-                    }
+                    attrs.push($attr).expect("too many attributes (MAX_ATTRIBUTES)");
                 )*
                 attrs
             },
@@ -105,10 +99,7 @@ macro_rules! cluster {
                 use $crate::models::SeatVec;
                 let mut seats = SeatVec::new();
                 $(
-                    #[allow(unused_must_use)]
-                    {
-                        seats.push($seat);
-                    }
+                    seats.push($seat).expect("too many seats (MAX_SEATS_PER_CLUSTER)");
                 )*
                 seats
             },
@@ -117,10 +108,7 @@ macro_rules! cluster {
                 #[allow(unused_mut)]
                 let mut zones = ZoneVec::new();
                 $(
-                    #[allow(unused_must_use)]
-                    {
-                        zones.push($zone);
-                    }
+                    zones.push($zone).expect("too many zones (MAX_ZONES)");
                 )*
                 zones
             },
@@ -142,10 +130,7 @@ macro_rules! cluster {
                 use $crate::types::AttributeVec;
                 let mut attrs = AttributeVec::new();
                 $(
-                    #[allow(unused_must_use)]
-                    {
-                        attrs.push($attr);
-                    }
+                    attrs.push($attr).expect("too many attributes (MAX_ATTRIBUTES)");
                 )*
                 attrs
             },
@@ -224,14 +209,7 @@ macro_rules! layout {
         f4: $f4:expr,
         f6: $f6:expr
     } => {
-        $crate::models::Layout {
-            f0: $f0,
-            f1: $f1,
-            f1b: $f1b,
-            f2: $f2,
-            f4: $f4,
-            f6: $f6,
-        }
+        $crate::models::Layout::new([$f0, $f1, $f1b, $f2, $f4, $f6])
     };
 }
 
@@ -291,12 +269,9 @@ macro_rules! seats {
                     y: *y,
                 };
 
-                // Use the appropriate push method based on the vector type
-                #[allow(unused_must_use)]
-                {
-                    seats.push(seat); // For std::vec::Vec, returns ()
-                                     // For heapless::Vec, returns Result
-                }
+                seats
+                    .push(seat)
+                    .expect("too many seats (MAX_SEATS_PER_CLUSTER)");
             }
             seats
         }
@@ -330,12 +305,9 @@ macro_rules! seats {
                     y: *y,
                 };
 
-                // Use the appropriate push method based on the vector type
-                #[allow(unused_must_use)]
-                {
-                    seats.push(seat); // For std::vec::Vec, returns ()
-                                     // For heapless::Vec, returns Result
-                }
+                seats
+                    .push(seat)
+                    .expect("too many seats (MAX_SEATS_PER_CLUSTER)");
             }
             seats
         }
@@ -364,22 +336,16 @@ macro_rules! seats {
 macro_rules! extend_seats {
     ($vec:expr, [$($seat:expr),*]) => {
         {
-            // For std::vec::Vec, extend returns ()
-            // For heapless::Vec, push returns Result, which we ignore
             $(
-                #[allow(unused_must_use)]
-                {
-                    $vec.push($seat);
-                }
+                $vec.push($seat).expect("too many seats (MAX_SEATS_PER_CLUSTER)");
             )*
         }
     };
 }
 
-#[cfg(all(test, feature = "std"))]
+#[cfg(test)]
 mod tests {
     use crate::types::{Attribute, Kind, Status};
-    use std::vec;
 
     #[test]
     fn test_seat_macro() {
@@ -395,7 +361,7 @@ mod tests {
     fn test_zone_macro() {
         let z = zone!("Z1", [Attribute::Silent, Attribute::Exam], 5, 10);
         assert_eq!(z.name, "Z1");
-        assert_eq!(z.attributes, vec![Attribute::Silent, Attribute::Exam]);
+        assert_eq!(z.attributes, [Attribute::Silent, Attribute::Exam]);
         assert_eq!(z.x, 5);
         assert_eq!(z.y, 10);
 
@@ -407,7 +373,7 @@ mod tests {
     fn test_cluster_macro() {
         let c = cluster! {
             message: "Test message",
-            name: "TestCluster",
+            name: "TC",
             attributes: [Attribute::Piscine],
             seats: [
                 seat!("s1", Kind::Mac, Status::Free, 0, 0),
@@ -419,16 +385,16 @@ mod tests {
         };
 
         assert_eq!(c.message, "Test message");
-        assert_eq!(c.name, "TestCluster");
-        assert_eq!(c.attributes, vec![Attribute::Piscine]);
+        assert_eq!(c.name, "TC");
+        assert_eq!(c.attributes, [Attribute::Piscine]);
         assert_eq!(c.seats.len(), 2);
         assert_eq!(c.zones.len(), 1);
     }
 
     #[test]
     fn test_empty_cluster_macro() {
-        let c = empty_cluster!("EmptyTest");
-        assert_eq!(c.name, "EmptyTest");
+        let c = empty_cluster!("ET");
+        assert_eq!(c.name, "ET");
         assert_eq!(c.message, "");
         assert_eq!(c.attributes.len(), 0);
         assert_eq!(c.seats.len(), 0);
@@ -452,10 +418,11 @@ mod tests {
             f6: empty_cluster!("F6")
         };
 
-        assert_eq!(l.f0.name, "F0");
-        assert_eq!(l.f1.name, "F1");
-        assert_eq!(l.f0.seats.len(), 1);
-        assert_eq!(l.f1.seats.len(), 0);
+        use crate::types::ClusterId;
+        assert_eq!(l.cluster(ClusterId::F0).unwrap().name, "F0");
+        assert_eq!(l.cluster(ClusterId::F1).unwrap().name, "F1");
+        assert_eq!(l.cluster(ClusterId::F0).unwrap().seats.len(), 1);
+        assert_eq!(l.cluster(ClusterId::F1).unwrap().seats.len(), 0);
     }
 
     #[test]

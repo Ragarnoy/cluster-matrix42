@@ -4,14 +4,8 @@ use crate::types::AttributeVec;
 use crate::types::{ClusterId, ClusterString, Kind, MessageString, SeatId, Status};
 use serde::{Deserialize, Serialize};
 
-#[cfg(feature = "std")]
-pub type SeatVec = std::vec::Vec<Seat>;
-#[cfg(not(feature = "std"))]
 pub type SeatVec = heapless::Vec<Seat, { crate::constants::MAX_SEATS_PER_CLUSTER }>;
 
-#[cfg(feature = "std")]
-pub type ZoneVec = std::vec::Vec<Zone>;
-#[cfg(not(feature = "std"))]
 pub type ZoneVec = heapless::Vec<Zone, { crate::constants::MAX_ZONES }>;
 
 #[doc = "`ClusterUpdate`"]
@@ -23,42 +17,120 @@ pub struct ClusterUpdate {
     pub zones: ZoneVec,
 }
 
-#[doc = "`Layout`"]
-#[derive(Deserialize, Serialize, Clone, Debug)]
+/// Every cluster, indexed by [`ClusterId`].
+///
+/// Serialized as `{"f0": Cluster, "f1": Cluster, ...}` (keys from
+/// [`ClusterId::key`], in [`ClusterId::ALL`] order); unknown keys are
+/// ignored, missing or repeated ones are an error.
+#[derive(Clone, Debug)]
 pub struct Layout {
-    pub f0: Cluster,
-    pub f1: Cluster,
-    pub f1b: Cluster,
-    pub f2: Cluster,
-    pub f4: Cluster,
-    pub f6: Cluster,
+    clusters: [Cluster; ClusterId::COUNT],
 }
 
 impl Layout {
+    /// Build a layout from its clusters, in [`ClusterId::ALL`] order.
+    pub const fn new(clusters: [Cluster; ClusterId::COUNT]) -> Self {
+        Self { clusters }
+    }
+
     /// The cluster for `id`, or `None` for [`ClusterId::Hidden`].
     pub const fn cluster(&self, id: ClusterId) -> Option<&Cluster> {
-        match id {
-            ClusterId::Hidden => None,
-            ClusterId::F0 => Some(&self.f0),
-            ClusterId::F1 => Some(&self.f1),
-            ClusterId::F1b => Some(&self.f1b),
-            ClusterId::F2 => Some(&self.f2),
-            ClusterId::F4 => Some(&self.f4),
-            ClusterId::F6 => Some(&self.f6),
+        match id.index() {
+            Some(i) => Some(&self.clusters[i]),
+            None => None,
         }
     }
 
     /// Mutable access to the cluster for `id`, or `None` for [`ClusterId::Hidden`].
     pub const fn cluster_mut(&mut self, id: ClusterId) -> Option<&mut Cluster> {
-        match id {
-            ClusterId::Hidden => None,
-            ClusterId::F0 => Some(&mut self.f0),
-            ClusterId::F1 => Some(&mut self.f1),
-            ClusterId::F1b => Some(&mut self.f1b),
-            ClusterId::F2 => Some(&mut self.f2),
-            ClusterId::F4 => Some(&mut self.f4),
-            ClusterId::F6 => Some(&mut self.f6),
+        match id.index() {
+            Some(i) => Some(&mut self.clusters[i]),
+            None => None,
         }
+    }
+
+    /// Every cluster with its id, in [`ClusterId::ALL`] order.
+    pub fn iter(&self) -> impl Iterator<Item = (ClusterId, &Cluster)> {
+        ClusterId::ALL.into_iter().zip(self.clusters.iter())
+    }
+}
+
+/// JSON field names of a `Layout`, from [`ClusterId::key`].
+const LAYOUT_FIELDS: [&str; ClusterId::COUNT] = {
+    let mut fields = [""; ClusterId::COUNT];
+    let mut i = 0;
+    while i < ClusterId::COUNT {
+        fields[i] = ClusterId::ALL[i].key();
+        i += 1;
+    }
+    fields
+};
+
+impl Serialize for Layout {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeStruct;
+        let mut state = serializer.serialize_struct("Layout", ClusterId::COUNT)?;
+        for (id, cluster) in self.iter() {
+            state.serialize_field(id.key(), cluster)?;
+        }
+        state.end()
+    }
+}
+
+impl<'de> Deserialize<'de> for Layout {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        use serde::de::{self, IgnoredAny, MapAccess, Visitor};
+
+        /// A field name: the index of a known cluster, or `None` to skip.
+        struct Key(Option<usize>);
+
+        impl<'de> Deserialize<'de> for Key {
+            fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+                struct KeyVisitor;
+                impl Visitor<'_> for KeyVisitor {
+                    type Value = Key;
+                    fn expecting(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+                        f.write_str("a cluster id")
+                    }
+                    fn visit_str<E: de::Error>(self, v: &str) -> Result<Key, E> {
+                        Ok(Key(LAYOUT_FIELDS.iter().position(|k| *k == v)))
+                    }
+                }
+                d.deserialize_identifier(KeyVisitor)
+            }
+        }
+
+        struct LayoutVisitor;
+
+        impl<'de> Visitor<'de> for LayoutVisitor {
+            type Value = Layout;
+
+            fn expecting(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+                f.write_str("a map of cluster id to cluster")
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Layout, A::Error> {
+                let mut slots: [Option<Cluster>; ClusterId::COUNT] =
+                    [const { None }; ClusterId::COUNT];
+                while let Some(Key(index)) = map.next_key()? {
+                    match index {
+                        Some(i) if slots[i].is_some() => {
+                            return Err(de::Error::duplicate_field(LAYOUT_FIELDS[i]));
+                        }
+                        Some(i) => slots[i] = Some(map.next_value()?),
+                        None => {
+                            map.next_value::<IgnoredAny>()?;
+                        }
+                    }
+                }
+                if let Some(i) = slots.iter().position(Option::is_none) {
+                    return Err(de::Error::missing_field(LAYOUT_FIELDS[i]));
+                }
+                Ok(Layout::new(slots.map(|slot| slot.expect("checked above"))))
+            }
+        }
+
+        deserializer.deserialize_struct("Layout", &LAYOUT_FIELDS, LayoutVisitor)
     }
 }
 
@@ -173,6 +245,76 @@ impl ClusterStats {
 mod tests {
     use crate::types::ClusterId;
     use crate::{empty_cluster, layout};
+
+    #[test]
+    fn cluster_ids_index_all() {
+        extern crate std;
+        for (i, id) in ClusterId::ALL.into_iter().enumerate() {
+            assert_eq!(id.index(), Some(i));
+            assert_eq!(id.key().parse::<ClusterId>().unwrap(), id);
+            // cluster-net builds `/cluster/{id}` with Display.
+            assert_eq!(std::format!("{id}"), id.key());
+            let json = serde_json::to_string(&id).unwrap();
+            assert_eq!(json.trim_matches('"'), id.key());
+        }
+        assert_eq!(ClusterId::Hidden.index(), None);
+    }
+
+    #[test]
+    fn layout_json_round_trip() {
+        // A Layout is ~67 KB; an unoptimized build holding several of them,
+        // plus serde_json's frames, needs more than the default 2 MiB test
+        // stack. (cluster-net's serde-json-core decode of one Layout fits.)
+        extern crate std;
+        std::thread::Builder::new()
+            .stack_size(8 << 20)
+            .spawn(layout_json_round_trip_body)
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    fn layout_json_round_trip_body() {
+        use crate::models::Layout;
+        extern crate std;
+        use std::{boxed::Box, string::ToString};
+
+        let layout = Box::new(crate::sample::sample_layout().unwrap());
+        let json = serde_json::to_string(&*layout).unwrap();
+        // Same keys, in the same order as the derived struct wrote them.
+        let positions: std::vec::Vec<usize> = ClusterId::ALL
+            .iter()
+            .map(|id| json.find(&std::format!(r#""{}":{{"#, id.key())).unwrap())
+            .collect();
+        assert!(positions.is_sorted(), "{positions:?}");
+        assert!(json.starts_with(r#"{"f0":"#));
+
+        let back: Box<Layout> = Box::new(serde_json::from_str(&json).unwrap());
+        for (id, cluster) in layout.iter() {
+            let other = back.cluster(id).unwrap();
+            assert_eq!(cluster.name, other.name);
+            assert_eq!(cluster.seats.len(), other.seats.len());
+        }
+
+        // Unknown keys are skipped...
+        let extra = std::format!(r#"{{"zz":[1,{{"a":2}}],{}"#, &json[1..]);
+        let extra: Box<Layout> = Box::new(serde_json::from_str(&extra).unwrap());
+        assert_eq!(extra.cluster(ClusterId::F0).unwrap().seats.len(), 261);
+        // ...missing ones are rejected.
+        let err = serde_json::from_str::<Layout>(
+            r#"{"f0":{"message":"","attributes":[],"name":"F0","seats":[],"zones":[]}}"#,
+        )
+        .unwrap_err();
+        assert!(err.to_string().contains("missing field `f1`"), "{err}");
+        // ...and so are repeated ones.
+        let dup = std::format!(
+            r#"{{"f0":{},{}"#,
+            &json[6..json.find(r#","f1":"#).unwrap()],
+            &json[1..]
+        );
+        let err = serde_json::from_str::<Layout>(&dup).unwrap_err();
+        assert!(err.to_string().contains("duplicate field `f0`"), "{err}");
+    }
 
     #[test]
     fn cluster_accessors_match_fields() {
