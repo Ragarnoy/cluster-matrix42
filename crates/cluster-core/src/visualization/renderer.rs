@@ -49,15 +49,8 @@ impl ClusterRenderer {
         // Clear display
         display.clear(visual::BACKGROUND)?;
 
-        let selected_cluster = match self.selected_cluster {
-            ClusterId::Hidden => &layout.f0,
-            ClusterId::F0 => &layout.f0,
-            ClusterId::F1 => &layout.f1,
-            ClusterId::F1b => &layout.f1b,
-            ClusterId::F2 => &layout.f2,
-            ClusterId::F4 => &layout.f4,
-            ClusterId::F6 => &layout.f6,
-        };
+        // `Hidden` falls back to F0, as before.
+        let selected_cluster = layout.cluster(self.selected_cluster).unwrap_or(&layout.f0);
 
         // Render each component
         Self::render_header(display, &selected_cluster.message, frame)?;
