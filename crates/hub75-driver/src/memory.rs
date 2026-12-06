@@ -15,20 +15,27 @@ use embedded_graphics_core::prelude::RgbColor;
 /// - Each byte contains packed RGB data for 2 pixels (top/bottom half)
 /// - Double buffering allows drawing while previous frame displays
 ///
-/// `repr(C, align(4))` is load-bearing: DMA CH0 reads the framebuffers with
-/// word-sized transfers, so `fb0` (offset 0) and `fb1` (offset `FRAME_SIZE`)
-/// must be 4-byte aligned. With `repr(Rust)` the field order, and so the
-/// alignment, is unspecified.
+/// `repr(C, align(4))` is load-bearing:
+/// - DMA CH0 reads the framebuffers with word-sized transfers, so `fb0` and
+///   `fb1` must be 4-byte aligned.
+/// - The two framebuffers must not be adjacent. After a pass, CH0's read
+///   address is left one past the end of the buffer it scanned; if that were
+///   the start of the other buffer, `commit()` (which watches the read
+///   address) could take "just finished fb0" for "now scanning fb1" and return
+///   a frame early. `fb_ptr` sits between them for that reason.
+///
+/// With `repr(Rust)` the field order, and so both properties, is unspecified.
 #[repr(C, align(4))]
 pub struct DisplayMemory {
     /// Primary framebuffer
     pub(crate) fb0: [u8; FRAME_SIZE],
 
+    /// Pointer to the currently active buffer (read by DMA CH1). Also keeps
+    /// `fb0` and `fb1` apart, see above.
+    pub(crate) fb_ptr: *mut u8,
+
     /// Secondary framebuffer
     pub(crate) fb1: [u8; FRAME_SIZE],
-
-    /// Pointer to the currently active buffer (read by DMA CH1)
-    pub(crate) fb_ptr: *mut u8,
 
     /// Binary Color Modulation delay values (read by DMA CH2 every scan)
     pub(crate) delays: [u32; COLOR_BITS],
@@ -40,10 +47,20 @@ pub struct DisplayMemory {
     current_buffer: bool,
 }
 
-// fb1 starts at offset FRAME_SIZE, so word alignment needs a multiple of 4.
+// Word DMA needs both framebuffers 4-byte aligned.
 const _: () = assert!(
-    FRAME_SIZE.is_multiple_of(4),
-    "FRAME_SIZE must be a multiple of 4 for word DMA"
+    FRAME_SIZE.is_multiple_of(4)
+        && core::mem::offset_of!(DisplayMemory, fb0).is_multiple_of(4)
+        && core::mem::offset_of!(DisplayMemory, fb1).is_multiple_of(4),
+    "framebuffers must be word aligned for DMA"
+);
+// Neither framebuffer may start where the other ends (see `DisplayMemory`).
+const _: () = assert!(
+    core::mem::offset_of!(DisplayMemory, fb1)
+        != core::mem::offset_of!(DisplayMemory, fb0) + FRAME_SIZE
+        && core::mem::offset_of!(DisplayMemory, fb0)
+            != core::mem::offset_of!(DisplayMemory, fb1) + FRAME_SIZE,
+    "fb0 and fb1 must not be adjacent"
 );
 
 impl Default for DisplayMemory {
