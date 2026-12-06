@@ -153,10 +153,10 @@ The contract (`cluster-net`):
 | `GET {base}/layout` | every cluster; for hosts and tests, too large for the firmware |
 
 Every 30 s the firmware requests each cluster in turn. A cluster that fails keeps its previous
-data. Each request is limited to 15 s overall, and sockets close after 10 s without data, so an
-unreachable server fails fast instead of stalling the round. One response (headers and body)
+data. Each request is limited to 15 s overall, and a connect or send that goes unacknowledged
+for 10 s aborts the socket, so an unreachable or silent server can't stall the round. One response (headers and body)
 must fit in 24 KB (`cluster_net::CLUSTER_BUFFER_SIZE`). A full 270-seat cluster in compact JSON
-is at most about 17 KB; pretty-printed JSON would not fit.
+is about 18-19 KB at most; pretty-printed JSON would not fit.
 
 `tools/mock_cluster_server.py` serves this contract from `simulator/assets/layout.json`, using only
 the Python standard library:
