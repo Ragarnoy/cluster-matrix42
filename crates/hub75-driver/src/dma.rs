@@ -97,9 +97,10 @@ pub(crate) async fn wait_for_scan_in(buffer: Range<u32>) {
             return Poll::Ready(());
         }
         SWAP_WAKER.register(cx.waker());
-        // Drop a stale completion from an earlier pass, arm, then re-check so a
-        // swap that landed in between is not missed.
-        dma.ints(IRQ_LINE).write_value(CH1_MASK);
+        // Drop a stale completion from an earlier pass (write-1-to-clear on the
+        // raw status, which doesn't depend on the mask), arm, then re-check so
+        // a swap that landed in between is not missed.
+        dma.intr(0).write_value(CH1_MASK);
         ch1_irq_enable(true);
         if scanning_new() {
             ch1_irq_enable(false);
@@ -232,7 +233,7 @@ impl<'d> Hub75DmaChannels<'d> {
 
         // CH1's interrupt stays masked until a commit waits for it.
         ch1_irq_enable(false);
-        dma.ints(IRQ_LINE).write_value(CH1_MASK);
+        dma.intr(0).write_value(CH1_MASK);
         DMA_IRQ_1::unpend();
         // Safety: `DmaInterruptHandler` is bound to DMA_IRQ_1 (enforced by the
         // `Binding` bound on `Hub75::new`) and only touches CH1's bits.
