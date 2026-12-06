@@ -34,6 +34,34 @@ pub struct Layout {
     pub f6: Cluster,
 }
 
+impl Layout {
+    /// The cluster for `id`, or `None` for [`ClusterId::Hidden`].
+    pub const fn cluster(&self, id: ClusterId) -> Option<&Cluster> {
+        match id {
+            ClusterId::Hidden => None,
+            ClusterId::F0 => Some(&self.f0),
+            ClusterId::F1 => Some(&self.f1),
+            ClusterId::F1b => Some(&self.f1b),
+            ClusterId::F2 => Some(&self.f2),
+            ClusterId::F4 => Some(&self.f4),
+            ClusterId::F6 => Some(&self.f6),
+        }
+    }
+
+    /// Mutable access to the cluster for `id`, or `None` for [`ClusterId::Hidden`].
+    pub const fn cluster_mut(&mut self, id: ClusterId) -> Option<&mut Cluster> {
+        match id {
+            ClusterId::Hidden => None,
+            ClusterId::F0 => Some(&mut self.f0),
+            ClusterId::F1 => Some(&mut self.f1),
+            ClusterId::F1b => Some(&mut self.f1b),
+            ClusterId::F2 => Some(&mut self.f2),
+            ClusterId::F4 => Some(&mut self.f4),
+            ClusterId::F6 => Some(&mut self.f6),
+        }
+    }
+}
+
 #[derive(Deserialize, Serialize, Clone, Debug)]
 pub struct Seat {
     pub id: SeatId,
@@ -138,5 +166,29 @@ impl ClusterStats {
         } else {
             ((self.occupied as u32 * 100) / self.total as u32) as u8
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::types::ClusterId;
+    use crate::{empty_cluster, layout};
+
+    #[test]
+    fn cluster_accessors_match_fields() {
+        let mut l = layout! {
+            f0: empty_cluster!("F0"),
+            f1: empty_cluster!("F1"),
+            f1b: empty_cluster!("F1B"),
+            f2: empty_cluster!("F2"),
+            f4: empty_cluster!("F4"),
+            f6: empty_cluster!("F6")
+        };
+        let names = ["F0", "F1", "F1B", "F2", "F4", "F6"];
+        for (id, name) in ClusterId::ALL.into_iter().zip(names) {
+            assert_eq!(l.cluster(id).unwrap().name.as_str(), name);
+            assert_eq!(l.cluster_mut(id).unwrap().name.as_str(), name);
+        }
+        assert!(l.cluster(ClusterId::Hidden).is_none());
     }
 }

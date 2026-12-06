@@ -209,6 +209,11 @@ pub enum ClusterId {
     F6,
 }
 
+impl ClusterId {
+    /// Every real cluster, in display order (excludes [`ClusterId::Hidden`]).
+    pub const ALL: [Self; 6] = [Self::F0, Self::F1, Self::F1b, Self::F2, Self::F4, Self::F6];
+}
+
 impl_enum_conversions!(
     ClusterId,
     (Hidden, "hidden"),
