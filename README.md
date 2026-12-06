@@ -109,6 +109,7 @@ Optional extras:
 |---|---|
 | `plugins` | Builds `plugin-host` and the example plugins; required by `plugin_test` |
 | `tls` | `cluster-net` TLS; enables the HTTPS test in `eth_test` |
+| `demo` | `cluster_matrix` flips a sample seat's status every 50 s, to show activity without a server. Refused at build time with `CLUSTER_API_URL` |
 
 ### Flash and run
 

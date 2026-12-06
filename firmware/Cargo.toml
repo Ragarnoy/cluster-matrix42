@@ -78,3 +78,6 @@ board-devkit = ["panel-128"]
 plugins = ["dep:plugin-host", "dep:plugin-api"]
 # TLS in cluster-net (used by eth_test's HTTPS test).
 tls = ["cluster-net/tls"]
+# cluster_matrix: flip a sample seat's status every 50 s, to show activity
+# without a server. Do not combine with CLUSTER_API_URL.
+demo = []
