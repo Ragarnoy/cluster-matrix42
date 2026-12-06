@@ -125,8 +125,8 @@ CLUSTER_API_URL=http://192.168.1.10:8080 cargo run --release --features devkit -
 ```
 
 If it's unset or empty, the firmware shows the built-in sample layout and logs that polling is
-disabled. Only `http://` is accepted; any other scheme fails to compile, because the firmware has
-no TLS.
+disabled. The URL must be `http://host[:port][/path]` with no trailing slash. Anything else
+fails to compile; in particular `https://`, because the firmware has no TLS.
 
 The contract (`cluster-net`):
 
@@ -136,8 +136,10 @@ The contract (`cluster-net`):
 | `GET {base}/layout` | every cluster; for hosts and tests, too large for the firmware |
 
 Every 30 s the firmware requests each cluster in turn. A cluster that fails keeps its previous
-data. One response (headers and body) must fit in 24 KB (`cluster_net::CLUSTER_BUFFER_SIZE`): a
-full 270-seat cluster in compact JSON is about 16 KB, and pretty-printed JSON would not fit.
+data. Each request is limited to 15 s overall, and sockets close after 10 s without data, so an
+unreachable server fails fast instead of stalling the round. One response (headers and body)
+must fit in 24 KB (`cluster_net::CLUSTER_BUFFER_SIZE`). A full 270-seat cluster in compact JSON
+is at most about 17 KB; pretty-printed JSON would not fit.
 
 `tools/mock_cluster_server.py` serves this contract from `simulator/assets/layout.json`, using only
 the Python standard library:
@@ -166,6 +168,7 @@ Tab = next plugin, Esc = quit.
 ```sh
 cargo test -p cluster-core --features std
 cargo test -p graphics-common --features std
+cargo test -p cluster-net
 cargo test -p simulator
 ```
 
@@ -235,8 +238,6 @@ These are work in progress, not settled design:
   `128` feature (`devkit` includes it). With `64`/`waveshare` only `basic_panel` builds, and the
   `graphics-common` animations are drawn for 128x128 and get cropped.
 - **`commit()` busy-waits** up to one scan and blocks the core-0 executor.
-- **Firmware clippy fails** on `master` with three `manual checked division` errors (FPS
-  calculation).
 - **Rust plugins can't load on hardware.** They aren't linked with the plugin linker script:
   the header sits at 0x10104, not 0, and the padded `.bin` (~66 KB) exceeds the loader's 64 KB
   buffer. The C plugins load fine, and Rust plugins work in the simulator.

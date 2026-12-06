@@ -29,7 +29,7 @@ use embassy_rp::{Peri, bind_interrupts, dma, pio};
 use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
 use embassy_sync::channel::{Channel, Receiver, Sender};
 use embassy_sync::rwlock::RwLock;
-use embassy_time::{Delay, Duration, Timer, block_for};
+use embassy_time::{Delay, Duration, Timer, block_for, with_timeout};
 use embedded_hal_bus::spi::ExclusiveDevice;
 use firmware::{
     CORE1_STACK, DISPLAY_MEMORY, DmaChannels, EXECUTOR1, Hub75Pins, LAYOUT, LayoutLock,
@@ -58,9 +58,17 @@ const CLUSTER_API_URL: Option<&str> = match option_env!("CLUSTER_API_URL") {
 /// Time between two polling rounds (one request per cluster per round).
 const POLL_INTERVAL_SECS: u64 = 30;
 
-const fn starts_with_http(url: &str) -> bool {
+/// A socket that receives nothing for this long is closed.
+const SOCKET_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Upper bound on one cluster fetch (DNS + connect + response), so an unreachable
+/// server fails the request instead of stalling the polling round.
+const FETCH_TIMEOUT: Duration = Duration::from_secs(15);
+
+/// `http://` prefix and no trailing `/` (paths are appended as `/cluster/{id}`).
+const fn is_valid_api_url(url: &str) -> bool {
     let (url, prefix) = (url.as_bytes(), b"http://");
-    if url.len() < prefix.len() {
+    if url.len() <= prefix.len() || url[url.len() - 1] == b'/' {
         return false;
     }
     let mut i = 0;
@@ -76,8 +84,9 @@ const fn starts_with_http(url: &str) -> bool {
 // TLS is not wired into the firmware: reject https:// (or a typo) at build time.
 const _: () = if let Some(url) = CLUSTER_API_URL {
     assert!(
-        starts_with_http(url),
-        "CLUSTER_API_URL must start with http:// (the firmware has no TLS)"
+        is_valid_api_url(url),
+        "CLUSTER_API_URL must look like http://host[:port][/path] with no trailing slash \
+         (the firmware has no TLS)"
     );
 };
 
@@ -342,11 +351,6 @@ async fn ethernet_init_task(
 /// cluster, every `POLL_INTERVAL_SECS`.
 #[embassy_executor::task]
 async fn network_poll_task(stack: embassy_net::Stack<'static>, layout: &'static LayoutLock) {
-    let Some(base_url) = CLUSTER_API_URL else {
-        warn!("CLUSTER_API_URL was not set at build time: network polling disabled");
-        return;
-    };
-
     info!("Waiting for DHCP...");
     stack.wait_config_up().await;
     if let Some(config) = stack.config_v4() {
@@ -355,10 +359,16 @@ async fn network_poll_task(stack: embassy_net::Stack<'static>, layout: &'static 
         info!("  GW: {:?}", config.gateway);
     }
 
+    let Some(base_url) = CLUSTER_API_URL else {
+        warn!("CLUSTER_API_URL was not set at build time: network polling disabled");
+        return;
+    };
+
     Timer::after_secs(2).await;
 
     static TCP_STATE: StaticCell<TcpClientState<1, 4096, 4096>> = StaticCell::new();
-    let tcp = TcpClient::new(stack, TCP_STATE.init(TcpClientState::new()));
+    let mut tcp = TcpClient::new(stack, TCP_STATE.init(TcpClientState::new()));
+    tcp.set_timeout(Some(SOCKET_TIMEOUT));
     let dns = DnsSocket::new(stack);
 
     // Headers + body of one cluster response. Const-initialised so the 24 KB
@@ -371,7 +381,11 @@ async fn network_poll_task(stack: embassy_net::Stack<'static>, layout: &'static 
     loop {
         let mut updated = 0;
         for id in ClusterId::ALL {
-            match fetch_cluster(&tcp, &dns, base_url, id, buffer).await {
+            let fetch = fetch_cluster(&tcp, &dns, base_url, id, buffer);
+            let result = with_timeout(FETCH_TIMEOUT, fetch)
+                .await
+                .unwrap_or(Err(cluster_net::Error::Timeout));
+            match result {
                 Ok(cluster) => {
                     // The write guard is held only for this copy (~7 KB).
                     if let Some(slot) = layout.write().await.cluster_mut(id) {

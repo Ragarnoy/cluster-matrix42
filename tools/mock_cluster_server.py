@@ -32,7 +32,8 @@ def fill_cluster(cluster, cluster_id):
     while len(seats) < MAX_SEATS_PER_CLUSTER:
         i = len(seats)
         seats.append({
-            "id": f"{cluster_id}x{i}"[:8],  # MAX_SEAT_ID_LENGTH = 8
+            # Full MAX_SEAT_ID_LENGTH (8 chars) so the padded response is the worst case.
+            "id": f"{cluster_id}x{i:0{7 - len(cluster_id)}d}",
             "kind": "mac",
             "status": "free",
             "x": (i * 3) % 80,
@@ -56,15 +57,18 @@ def make_handler(layout, shuffle):
                 return
 
             data = json.dumps(body, separators=(",", ":")).encode()
+            print(f"{self.client_address[0]} GET {self.path} -> 200 ({len(data)} B)", flush=True)
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
             self.wfile.write(data)
 
-        def log_message(self, fmt, *args):
-            size = args[2] if len(args) > 2 else "-"
-            print(f"{self.client_address[0]} {self.requestline!r} -> {args[1]} ({size} B)")
+        def log_request(self, code="-", size="-"):
+            pass  # successful requests are logged in do_GET with their size
+
+        def log_error(self, fmt, *args):
+            print(f"{self.client_address[0]} {self.requestline!r}: {fmt % args}", flush=True)
 
     return Handler
 
@@ -83,14 +87,15 @@ def main():
     layout = json.loads(args.layout.read_text())
     for cluster_id in args.fill:
         added = fill_cluster(layout[cluster_id], cluster_id)
-        print(f"{cluster_id}: padded with {added} seats")
+        print(f"{cluster_id}: padded with {added} seats", flush=True)
 
     for cluster_id in CLUSTER_IDS:
         size = len(json.dumps(layout[cluster_id], separators=(",", ":")))
-        print(f"/cluster/{cluster_id}: {len(layout[cluster_id]['seats'])} seats, {size} B")
+        print(f"/cluster/{cluster_id}: {len(layout[cluster_id]['seats'])} seats, {size} B",
+              flush=True)
 
     server = ThreadingHTTPServer((args.bind, args.port), make_handler(layout, args.shuffle))
-    print(f"listening on http://{args.bind}:{args.port}")
+    print(f"listening on http://{args.bind}:{args.port}", flush=True)
     server.serve_forever()
 
 

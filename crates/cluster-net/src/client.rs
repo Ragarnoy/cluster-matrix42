@@ -10,12 +10,14 @@ use reqwless::request::{Method, RequestBuilder};
 use reqwless::client::TlsConfig;
 
 /// Configuration for the cluster API client
+///
+/// There is no timeout setting: `Client` is generic over `embedded-nal-async`
+/// and has no clock. Bound requests in the caller (e.g. a socket timeout on
+/// the TCP client plus `embassy_time::with_timeout` around the call).
 #[derive(Debug, Clone)]
 pub struct ClientConfig<const URL_LEN: usize = 128> {
-    /// Base URL of the cluster API server
+    /// Base URL of the cluster API server, without a trailing slash
     pub base_url: String<URL_LEN>,
-    /// Request timeout in milliseconds
-    pub timeout_ms: u32,
 }
 
 impl<const URL_LEN: usize> ClientConfig<URL_LEN> {
@@ -23,14 +25,7 @@ impl<const URL_LEN: usize> ClientConfig<URL_LEN> {
     pub fn new(base_url: &str) -> Result<Self> {
         Ok(Self {
             base_url: String::try_from(base_url).map_err(|_| Error::InvalidUrl)?,
-            timeout_ms: 5000, // 5 second default timeout
         })
-    }
-
-    /// Set the request timeout
-    pub fn with_timeout(mut self, timeout_ms: u32) -> Self {
-        self.timeout_ms = timeout_ms;
-        self
     }
 }
 

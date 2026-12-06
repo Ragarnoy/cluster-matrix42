@@ -165,7 +165,7 @@ async fn test_http_client<T: embedded_nal_async::TcpConnect, D: embedded_nal_asy
 
     // Create client configuration
     let config = match ClientConfig::new(TEST_SERVER_URL) {
-        Ok(cfg) => cfg.with_timeout(10000),
+        Ok(cfg) => cfg,
         Err(_) => {
             error!("Failed to create client config (URL too long?)");
             return;
@@ -242,7 +242,7 @@ async fn test_https_client<T: embedded_nal_async::TcpConnect, D: embedded_nal_as
     let tls = create_tls_config(seed, &mut rx_buffer, &mut tx_buffer);
 
     let config = match ClientConfig::new("https://example.com") {
-        Ok(cfg) => cfg.with_timeout(10000),
+        Ok(cfg) => cfg,
         Err(_) => {
             error!("Failed to create HTTPS client config");
             return;
