@@ -4,9 +4,9 @@ use embedded_graphics_simulator::{
 };
 
 #[cfg(feature = "plugin")]
-pub mod native_plugin;
+mod native_plugin;
 #[cfg(feature = "plugin")]
-pub mod plugin_host;
+mod plugin_host;
 
 #[cfg(feature = "plugin")]
 pub use native_plugin::NativePlugin;

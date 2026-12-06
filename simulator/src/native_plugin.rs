@@ -16,7 +16,7 @@ include!(concat!(env!("OUT_DIR"), "/native_plugins.rs"));
 
 /// Symbol naming convention for plugins
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub enum SymbolConvention {
+enum SymbolConvention {
     /// C-style: `{name}_init`, `{name}_update`, `{name}_cleanup`
     NamePrefixed,
     /// Rust-style: `__plugin_init`, `__plugin_update`, `__plugin_cleanup`
@@ -34,11 +34,7 @@ pub struct NativePlugin {
 
 impl NativePlugin {
     /// Load a plugin from a shared library with the specified symbol convention
-    pub fn load(
-        path: &Path,
-        name: &'static str,
-        convention: SymbolConvention,
-    ) -> Result<Self, String> {
+    fn load(path: &Path, name: &'static str, convention: SymbolConvention) -> Result<Self, String> {
         unsafe {
             let lib = Library::new(path).map_err(|e| format!("Failed to load library: {}", e))?;
 

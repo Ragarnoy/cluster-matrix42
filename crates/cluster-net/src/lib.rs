@@ -20,7 +20,7 @@ extern crate std;
 
 pub mod client;
 pub mod endpoints;
-pub mod error;
+mod error;
 
 #[cfg(feature = "tls")]
 pub mod tls;
@@ -39,7 +39,7 @@ pub use tls::{create_tls_config, create_tls_config_with_psk};
 pub const CLUSTER_BUFFER_SIZE: usize = 24 * 1024;
 
 /// Maximum URL length
-pub const MAX_URL_LENGTH: usize = 256;
+const MAX_URL_LENGTH: usize = 256;
 
 /// Maximum number of headers in a request
 pub const MAX_HEADERS: usize = 8;

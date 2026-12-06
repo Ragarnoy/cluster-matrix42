@@ -209,7 +209,7 @@ fn generate_plugin_list(
 
     // C plugins (use name-prefixed symbols: plasma_init, plasma_update, etc.)
     code.push_str("/// List of compiled native C plugins (name, path)\n");
-    code.push_str("pub const NATIVE_C_PLUGINS: &[(&str, &str)] = &[\n");
+    code.push_str("const NATIVE_C_PLUGINS: &[(&str, &str)] = &[\n");
     for (name, path) in c_plugins {
         code.push_str(&format!("    (\"{}\", \"{}\"),\n", name, path));
     }
@@ -217,7 +217,7 @@ fn generate_plugin_list(
 
     // Rust plugins (use __plugin_* symbols)
     code.push_str("/// List of compiled native Rust plugins (name, path)\n");
-    code.push_str("pub const NATIVE_RUST_PLUGINS: &[(&str, &str)] = &[\n");
+    code.push_str("const NATIVE_RUST_PLUGINS: &[(&str, &str)] = &[\n");
     for (name, path) in rust_plugins {
         code.push_str(&format!("    (\"{}\", \"{}\"),\n", name, path));
     }

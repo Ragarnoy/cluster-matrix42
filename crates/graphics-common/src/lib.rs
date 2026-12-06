@@ -4,4 +4,4 @@
 extern crate std;
 
 pub mod animations;
-pub mod utilities;
+mod utilities;
