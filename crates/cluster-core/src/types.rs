@@ -148,82 +148,75 @@ impl_enum_conversions!(
     (Broken, "broken"),
 );
 
-#[doc = "`ClusterId`"]
-#[derive(Deserialize, Serialize, Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-#[serde(rename_all = "lowercase")]
-pub enum ClusterId {
-    Hidden,
-    F0,
-    F1,
-    #[serde(rename = "f1b")]
-    F1b,
-    F2,
-    F4,
-    F6,
+/// Defines [`ClusterId`] from one table: every per-cluster list (`ALL`,
+/// `index`, `key`, `label`, serde names, `Display`/`FromStr`) is generated from it.
+macro_rules! cluster_ids {
+    ($($variant:ident => $key:literal, $label:literal;)+) => {
+        /// A cluster, or `Hidden` for none.
+        #[derive(Deserialize, Serialize, Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+        pub enum ClusterId {
+            #[serde(rename = "hidden")]
+            Hidden,
+            $(
+                #[serde(rename = $key)]
+                $variant,
+            )+
+        }
+
+        impl ClusterId {
+            /// Every real cluster (excludes [`ClusterId::Hidden`]), in table
+            /// order. This is the storage order of [`crate::models::Layout`]:
+            /// `ALL[i].index() == Some(i)`.
+            pub const ALL: [Self; Self::COUNT] = [$(Self::$variant),+];
+
+            /// Number of real clusters.
+            pub const COUNT: usize = [$($key),+].len();
+
+            /// The id as used in the API and JSON (`f0`, `f1b`, ...).
+            pub const fn key(self) -> &'static str {
+                match self {
+                    Self::Hidden => "hidden",
+                    $(Self::$variant => $key,)+
+                }
+            }
+
+            /// Short label for the display (`F0`, `F1b`, ...; empty for `Hidden`).
+            pub const fn label(self) -> &'static str {
+                match self {
+                    Self::Hidden => "",
+                    $(Self::$variant => $label,)+
+                }
+            }
+        }
+
+        impl_enum_conversions!(ClusterId, (Hidden, "hidden"), $(($variant, $key)),+);
+    };
+}
+
+// The clusters. Adding one: a line here, then a place in the renderer's
+// `SIDEBAR` table (a cluster missing there has no bar).
+cluster_ids! {
+    F0 => "f0", "F0";
+    F1 => "f1", "F1";
+    F1b => "f1b", "F1b";
+    F2 => "f2", "F2";
+    F4 => "f4", "F4";
+    F6 => "f6", "F6";
 }
 
 impl ClusterId {
-    /// Number of real clusters.
-    pub const COUNT: usize = 6;
-
-    /// Every real cluster (excludes [`ClusterId::Hidden`]). This order is the
-    /// storage order of [`crate::models::Layout`]: `ALL[i].index() == Some(i)`.
-    ///
-    /// Adding a cluster: a variant, an entry here, its `key`/`label`, and a
-    /// place in the renderer's sidebar table.
-    pub const ALL: [Self; Self::COUNT] =
-        [Self::F0, Self::F1, Self::F1b, Self::F2, Self::F4, Self::F6];
-
     /// Position in [`Self::ALL`] (and in a `Layout`), `None` for `Hidden`.
     pub const fn index(self) -> Option<usize> {
-        match self {
-            Self::Hidden => None,
-            Self::F0 => Some(0),
-            Self::F1 => Some(1),
-            Self::F1b => Some(2),
-            Self::F2 => Some(3),
-            Self::F4 => Some(4),
-            Self::F6 => Some(5),
+        let mut i = 0;
+        while i < Self::COUNT {
+            if Self::ALL[i] as u8 == self as u8 {
+                return Some(i);
+            }
+            i += 1;
         }
-    }
-
-    /// The id as used in the API and JSON (`f0`, `f1b`, ...).
-    pub const fn key(self) -> &'static str {
-        match self {
-            Self::Hidden => "hidden",
-            Self::F0 => "f0",
-            Self::F1 => "f1",
-            Self::F1b => "f1b",
-            Self::F2 => "f2",
-            Self::F4 => "f4",
-            Self::F6 => "f6",
-        }
-    }
-
-    /// Short label for the display (`F0`, `F1b`, ...; empty for `Hidden`).
-    pub const fn label(self) -> &'static str {
-        match self {
-            Self::Hidden => "",
-            Self::F0 => "F0",
-            Self::F1 => "F1",
-            Self::F1b => "F1b",
-            Self::F2 => "F2",
-            Self::F4 => "F4",
-            Self::F6 => "F6",
-        }
+        None
     }
 }
-
-impl_enum_conversions!(
-    ClusterId,
-    (Hidden, "hidden"),
-    (F0, "f0"),
-    (F1, "f1"),
-    (F1b, "f1b"),
-    (F2, "f2"),
-    (F4, "f4"),
-    (F6, "f6"),
-);
 
 // Visualization helpers for Status
 impl Status {

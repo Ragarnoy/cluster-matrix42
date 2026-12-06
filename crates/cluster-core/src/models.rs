@@ -20,7 +20,8 @@ pub struct ClusterUpdate {
 /// Every cluster, indexed by [`ClusterId`].
 ///
 /// Serialized as `{"f0": Cluster, "f1": Cluster, ...}` (keys from
-/// [`ClusterId::key`]); unknown keys are ignored, missing ones are an error.
+/// [`ClusterId::key`], in [`ClusterId::ALL`] order); unknown keys are
+/// ignored, missing or repeated ones are an error.
 #[derive(Clone, Debug)]
 pub struct Layout {
     clusters: [Cluster; ClusterId::COUNT],
@@ -113,6 +114,9 @@ impl<'de> Deserialize<'de> for Layout {
                     [const { None }; ClusterId::COUNT];
                 while let Some(Key(index)) = map.next_key()? {
                     match index {
+                        Some(i) if slots[i].is_some() => {
+                            return Err(de::Error::duplicate_field(LAYOUT_FIELDS[i]));
+                        }
                         Some(i) => slots[i] = Some(map.next_value()?),
                         None => {
                             map.next_value::<IgnoredAny>()?;
@@ -244,9 +248,14 @@ mod tests {
 
     #[test]
     fn cluster_ids_index_all() {
+        extern crate std;
         for (i, id) in ClusterId::ALL.into_iter().enumerate() {
             assert_eq!(id.index(), Some(i));
             assert_eq!(id.key().parse::<ClusterId>().unwrap(), id);
+            // cluster-net builds `/cluster/{id}` with Display.
+            assert_eq!(std::format!("{id}"), id.key());
+            let json = serde_json::to_string(&id).unwrap();
+            assert_eq!(json.trim_matches('"'), id.key());
         }
         assert_eq!(ClusterId::Hidden.index(), None);
     }
@@ -255,7 +264,7 @@ mod tests {
     fn layout_json_round_trip() {
         // A Layout is ~67 KB; an unoptimized build holding several of them,
         // plus serde_json's frames, needs more than the default 2 MiB test
-        // stack. Only this test does; the firmware never decodes a Layout.
+        // stack. (cluster-net's serde-json-core decode of one Layout fits.)
         extern crate std;
         std::thread::Builder::new()
             .stack_size(8 << 20)
@@ -297,6 +306,14 @@ mod tests {
         )
         .unwrap_err();
         assert!(err.to_string().contains("missing field `f1`"), "{err}");
+        // ...and so are repeated ones.
+        let dup = std::format!(
+            r#"{{"f0":{},{}"#,
+            &json[6..json.find(r#","f1":"#).unwrap()],
+            &json[1..]
+        );
+        let err = serde_json::from_str::<Layout>(&dup).unwrap_err();
+        assert!(err.to_string().contains("duplicate field `f0`"), "{err}");
     }
 
     #[test]
