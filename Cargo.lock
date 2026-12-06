@@ -324,17 +324,7 @@ dependencies = [
  "embedded-graphics",
  "heapless 0.9.4",
  "serde",
-]
-
-[[package]]
-name = "cluster-macros"
-version = "0.1.0"
-dependencies = [
- "cluster-core",
- "proc-macro2",
- "quote",
  "serde_json",
- "syn 2.0.119",
 ]
 
 [[package]]
@@ -1175,28 +1165,6 @@ checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
  "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "eth-test"
-version = "0.1.0"
-dependencies = [
- "cluster-core",
- "cluster-net",
- "cortex-m-rt",
- "defmt 1.2.0",
- "defmt-rtt",
- "embassy-executor",
- "embassy-futures",
- "embassy-net",
- "embassy-net-wiznet",
- "embassy-rp",
- "embassy-time",
- "embedded-hal-bus",
- "embedded-nal-async",
- "heapless 0.9.4",
- "panic-probe",
- "static_cell",
 ]
 
 [[package]]

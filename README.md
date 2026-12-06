@@ -38,16 +38,16 @@ code runs in a desktop simulator.
 | R1 G1 B1 | 0 1 2 | top half |
 | R2 G2 B2 | 3 4 5 | bottom half |
 | A B C D E | 6 7 8 9 10 | row address |
-| CLK / LAT | 11 / 12 | swapped (12 / 11) with the `devkit` feature |
+| CLK / LAT | 11 / 12 | swapped (12 / 11) with the `board-devkit` feature |
 | OE | 13 | active low |
 | W6100 CS / SCK / MOSI / MISO | 33 / 34 / 35 / 36 | SPI0 |
 | W6100 INT / RST | 28 / 29 | |
 | WS2812 | 39 | PIO1 |
 
-The devkit PCB also rotates the address lines and swaps G/B through its level shifter. The
-`devkit_remap` feature corrects both in the driver's pixel path.
+The devkit PCB also rotates the address lines and swaps G/B through its level shifter.
+`board-devkit` enables the driver's `devkit_remap` feature, which corrects both in the pixel path.
 
-`eth-test` uses its own wiring (SPI0 on GPIO 16-19, RST 20, INT 21). See `eth-test/README.md`.
+`eth_test` uses its own W6100 wiring: MISO 16, CS 17, SCK 18, MOSI 19, RST 20, INT 21.
 
 ## Repository layout
 
@@ -57,14 +57,13 @@ crates/
   cluster-core/     data model (Layout, Cluster, Seat), layout macros, ClusterRenderer
   cluster-net/      no_std REST client (reqwless) for the cluster API
   graphics-common/  standalone animations (stars, 42 logo, arrows, quadrants)
-  cluster-macros/   proc-macro: Layout from JSON at compile time (currently unused)
-firmware/           RP2350 binaries (see below)
-simulator/          embedded-graphics SDL simulator, plus a plugin host for desktop
-plugins/
   plugin-api/       C ABI shared by plugins and hosts (cbindgen generates the C header)
   plugin-host/      embedded plugin loader; build.rs compiles the example plugins
-  plugin-examples-c/, plugin-examples-rust/   example plugins (the Rust ones are a separate workspace)
-eth-test/           standalone W6100 + cluster-net hardware test
+firmware/           RP2350 binaries (see below)
+simulator/          embedded-graphics SDL simulator, plus a plugin host for desktop
+plugins/            example plugins, not workspace members
+  plugin-examples-c/     C plugins (+ generated plugin_api.h, plugin.ld)
+  plugin-examples-rust/  Rust plugins (a separate workspace)
 tools/              mock_cluster_server.py: stand-in for the cluster API
 ```
 
@@ -72,16 +71,17 @@ tools/              mock_cluster_server.py: stand-in for the cluster API
 
 | Binary | What it does |
 |---|---|
-| `cluster_matrix` | Production firmware: cluster view on core 0, Ethernet + polling + WS2812 on core 1 (needs `128`) |
+| `cluster_matrix` | Production firmware: cluster view on core 0, Ethernet + polling + WS2812 on core 1 (needs `panel-128`) |
 | `basic_panel` | Panel bring-up with `graphics-common` animations |
-| `plugin_test` | Loads a plugin from flash into RAM and runs it on the panel (needs `128`) |
+| `plugin_test` | Loads a plugin from flash into RAM and runs it on the panel (needs `panel-128` and `plugins`) |
+| `eth_test` | W6100 + `cluster-net` test: DHCP, then HTTP (and HTTPS with `tls`) requests. Own wiring, see above |
 | `w6100_probe` | W6100 SPI bring-up probe (on branch `wip/w6100-probe`) |
 
 ## Building
 
 ### Prerequisites
 
-- Rust stable with the `thumbv8m.main-none-eabihf` target (`firmware/rust-toolchain.toml` adds it)
+- Rust stable with the `thumbv8m.main-none-eabihf` target (the root `rust-toolchain.toml` adds it)
 - [`probe-rs`](https://probe.rs) to flash and view `defmt` logs
 - `arm-none-eabi-gcc`, `-ld` and `-objcopy` to build the C plugins. Without them `plugin-host`
   skips the C plugins with a warning.
@@ -89,16 +89,24 @@ tools/              mock_cluster_server.py: stand-in for the cluster API
 
 ### Panel selection (cargo features)
 
-Select exactly one panel when building `firmware`:
+Select exactly one panel or board when building `firmware`:
 
 | Feature | Panel | Driver features |
 |---|---|---|
-| `128` | 128x128, GBR | `hub75-driver/gbr_128x128` |
-| `devkit` | 128x128 on the devkit PCB | `128` + `devkit_remap` |
-| `64` | 64x64, GBR | `hub75-driver/gbr_64x64` |
-| `waveshare` | 64x32, RGB | `hub75-driver/waveshare_64x32` |
+| `panel-128` | 128x128, GBR | `hub75-driver/gbr_128x128` |
+| `board-devkit` | 128x128 on the devkit PCB | `panel-128` + `hub75-driver/devkit_remap` |
+| `panel-64` | 64x64, GBR | `hub75-driver/gbr_64x64` |
+| `panel-waveshare-64x32` | 64x32, RGB | `hub75-driver/waveshare_64x32` |
 
-`hub75-driver` refuses to compile without exactly one `size_*` and one `color_*` feature.
+`hub75-driver` refuses to compile without exactly one `size_*` and one `color_*` feature. Every
+binary links the driver, so `eth_test` needs a panel feature too even though it doesn't use one.
+
+Optional extras:
+
+| Feature | Effect |
+|---|---|
+| `plugins` | Builds `plugin-host` and the example plugins; required by `plugin_test` |
+| `tls` | `cluster-net` TLS; enables the HTTPS test in `eth_test` |
 
 ### Flash and run
 
@@ -106,22 +114,25 @@ Run from `firmware/`. Its `.cargo/config.toml` sets the target and the `probe-rs
 
 ```sh
 cd firmware
-cargo run --release --features devkit --bin cluster_matrix
-cargo run --release --features 128    --bin basic_panel
+cargo run --release --features board-devkit         --bin cluster_matrix
+cargo run --release --features panel-128            --bin basic_panel
+cargo run --release --features board-devkit,plugins --bin plugin_test
+cargo run --release --features panel-128            --bin eth_test
 ```
 
 Logs come over RTT via `defmt`. `DEFMT_LOG=debug` is the default; override it in the shell
 (e.g. `DEFMT_LOG=trace cargo run ...`).
 
-Building firmware also builds the example plugins: `plugin-host/build.rs` runs a nested
-`cargo build` of `plugins/plugin-examples-rust` into that workspace's own `target/`.
+With `plugins`, the build also compiles the example plugins: `crates/plugin-host/build.rs` runs
+`arm-none-eabi-gcc` on the C plugins and a nested `cargo build` of `plugins/plugin-examples-rust`
+into that workspace's own `target/`. Without `plugins`, none of that runs.
 
 ### Cluster API
 
 `cluster_matrix` polls the API only if `CLUSTER_API_URL` is set when it is **built**:
 
 ```sh
-CLUSTER_API_URL=http://192.168.1.10:8080 cargo run --release --features devkit --bin cluster_matrix
+CLUSTER_API_URL=http://192.168.1.10:8080 cargo run --release --features board-devkit --bin cluster_matrix
 ```
 
 If it's unset or empty, the firmware shows the built-in sample layout and logs that polling is
@@ -149,7 +160,7 @@ python3 tools/mock_cluster_server.py --port 8080 --shuffle --fill f0
 ```
 
 `--shuffle` randomizes seat statuses on every request, so you can see updates arrive. `--fill f0`
-pads F0 to the 270-seat maximum to test the worst-case response size.
+pads F0 from its 261 sample seats to the 270-seat maximum to test the worst-case response size.
 
 ### Simulator
 
@@ -205,7 +216,10 @@ writes trigger and why the start order matters. Read it before changing `dma.rs`
   cluster API every 30 s (see Cluster API). It stores each cluster in the shared
   `RwLock<Layout>` under a short write lock. The WS2812 task blinks a heartbeat and, for now,
   cycles the selected cluster and flips demo seats.
-- At boot, `firmware/src/helpers.rs` provides a sample layout until the network has data.
+- At boot, `cluster_core::sample::sample_layout()` provides a sample layout until the network has
+  data. The simulator renders the same layout, and `simulator/assets/layout.json` is generated from
+  it (a `cluster-core` test fails if the two drift; regenerate with
+  `UPDATE_SAMPLE_JSON=1 cargo test -p cluster-core sample`).
 
 ### Data model (`cluster-core`)
 
@@ -234,12 +248,13 @@ These are work in progress, not settled design:
 - **The firmware has no TLS.** `cluster-net`'s `tls` feature compiles, and its helpers now take a
   caller-supplied RNG seed, but certificate verification isn't available (only no-verify or PSK)
   and it's untested against a real server.
-- **The cluster UI and plugins are 128x128 only.** `cluster_matrix` and `plugin_test` require the
-  `128` feature (`devkit` includes it). With `64`/`waveshare` only `basic_panel` builds, and the
-  `graphics-common` animations are drawn for 128x128 and get cropped.
+- **The cluster UI and plugins are 128x128 only.** `cluster_matrix` and `plugin_test` require
+  `panel-128` (`board-devkit` includes it). With `panel-64`/`panel-waveshare-64x32` only
+  `basic_panel` and `eth_test` build, and the `graphics-common` animations are drawn for 128x128
+  and get cropped.
 - **`commit()` busy-waits** up to one scan and blocks the core-0 executor.
 - **Rust plugins can't load on hardware.** They aren't linked with the plugin linker script:
   the header sits at 0x10104, not 0, and the padded `.bin` (~66 KB) exceeds the loader's 64 KB
   buffer. The C plugins load fine, and Rust plugins work in the simulator.
-- **`eth-test/README.md` is out of date.** It describes a reqwless 0.13 compatibility layer that
-  no longer exists.
+- **`eth_test`'s server URL is hard-coded** (`http://example.com`); edit `TEST_SERVER_URL` in
+  `firmware/src/bin/eth_test.rs` to point it at the mock server.

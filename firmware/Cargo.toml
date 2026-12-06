@@ -7,8 +7,10 @@ edition = "2024"
 hub75-driver = { workspace = true }
 graphics-common = { workspace = true }
 cluster-core = { workspace = true }
-plugin-host = { workspace = true, features = ["defmt"] }
-plugin-api = { workspace = true }
+# Only plugin_test uses these; behind the `plugins` feature so other builds
+# don't compile the example plugins (plugin-host/build.rs).
+plugin-host = { workspace = true, features = ["defmt"], optional = true }
+plugin-api = { workspace = true, optional = true }
 embedded-graphics-core = { workspace = true }
 
 # Logging dependencies
@@ -48,20 +50,30 @@ bench = false
 name = "cluster_matrix"
 test = false
 bench = false
-# Laid out for a 128x128 canvas (also enabled by `devkit`).
-required-features = ["128"]
+# Laid out for a 128x128 canvas (also enabled by `board-devkit`).
+required-features = ["panel-128"]
 
 [[bin]]
 name = "plugin_test"
 test = false
 bench = false
-# Laid out for a 128x128 canvas (also enabled by `devkit`).
-required-features = ["128"]
+# Laid out for a 128x128 canvas (also enabled by `board-devkit`).
+required-features = ["panel-128", "plugins"]
+
+[[bin]]
+name = "eth_test"
+test = false
+bench = false
 
 [features]
-waveshare = ["hub75-driver/waveshare_64x32"]
-128 = ["hub75-driver/gbr_128x128"]
-64 = ["hub75-driver/gbr_64x64"]
-# Local mirror so cfg(feature = "devkit_remap") works inside this crate.
-devkit_remap = ["hub75-driver/devkit_remap"]
-devkit = ["128", "devkit_remap"]
+# Exactly one panel. hub75-driver refuses to build otherwise.
+panel-128 = ["hub75-driver/gbr_128x128"]
+panel-64 = ["hub75-driver/gbr_64x64"]
+panel-waveshare-64x32 = ["hub75-driver/waveshare_64x32"]
+# The devkit PCB: a 128x128 panel plus the driver's pin/colour remap.
+board-devkit = ["panel-128", "hub75-driver/devkit_remap"]
+
+# Build plugin-host and the example plugins (needed by plugin_test).
+plugins = ["dep:plugin-host", "dep:plugin-api"]
+# TLS in cluster-net (used by eth_test's HTTPS test).
+tls = ["cluster-net/tls"]

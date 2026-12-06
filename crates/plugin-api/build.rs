@@ -3,11 +3,8 @@ use std::path::PathBuf;
 
 fn main() {
     let crate_dir = env::var("CARGO_MANIFEST_DIR").unwrap();
-    let out_path = PathBuf::from(&crate_dir)
-        .parent()
-        .unwrap()
-        .join("plugin-examples-c")
-        .join("common");
+    // crates/plugin-api -> <workspace>/plugins/plugin-examples-c/common
+    let out_path = PathBuf::from(&crate_dir).join("../../plugins/plugin-examples-c/common");
 
     // Create directory if it doesn't exist
     std::fs::create_dir_all(&out_path).unwrap();

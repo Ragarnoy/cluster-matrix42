@@ -6,8 +6,10 @@ fn main() {
     let out_dir = PathBuf::from(env::var("OUT_DIR").unwrap());
     let target = env::var("TARGET").unwrap();
     let manifest_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
-    let c_plugin_dir = manifest_dir.parent().unwrap().join("plugin-examples-c");
-    let rust_plugin_dir = manifest_dir.parent().unwrap().join("plugin-examples-rust");
+    // crates/plugin-host -> <workspace>/plugins/
+    let plugins_dir = manifest_dir.join("../../plugins");
+    let c_plugin_dir = plugins_dir.join("plugin-examples-c");
+    let rust_plugin_dir = plugins_dir.join("plugin-examples-rust");
 
     // Auto-discover C plugins (any .c file in plugin-examples-c, excluding common/)
     let c_plugins = discover_c_plugins(&c_plugin_dir);

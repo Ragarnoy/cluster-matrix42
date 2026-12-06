@@ -6,7 +6,8 @@ Serves the contract cluster-net expects, as compact JSON:
     GET /cluster/{f0|f1|f1b|f2|f4|f6}   one Cluster
     GET /layout                          every cluster (hosts/tests only)
 
-Data comes from simulator/assets/layout.json. Standard library only.
+Data comes from simulator/assets/layout.json (generated from
+cluster_core::sample, the same data the firmware boots with). Standard library only.
 
     python3 tools/mock_cluster_server.py --port 8080 --shuffle --fill f0
 

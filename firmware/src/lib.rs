@@ -25,8 +25,6 @@ pub static LAYOUT: StaticCell<LayoutLock> = StaticCell::new();
 pub static SELECTED_CLUSTER: StaticCell<Channel<CriticalSectionRawMutex, ClusterId, 8>> =
     StaticCell::new();
 
-pub mod helpers;
-
 pub struct Hub75Pins {
     // RGB data pins
     pub r1_pin: Peri<'static, PIN_0>,
@@ -44,13 +42,13 @@ pub struct Hub75Pins {
     // Control pins. Devkit PCB swaps CLK/LAT through the level shifter,
     // so the underlying pin types differ between configurations. Stock
     // Pico 2 wiring uses PIN_11=CLK / PIN_12=LAT; devkit uses the opposite.
-    #[cfg(not(feature = "devkit_remap"))]
+    #[cfg(not(feature = "board-devkit"))]
     pub clk_pin: Peri<'static, PIN_11>,
-    #[cfg(not(feature = "devkit_remap"))]
+    #[cfg(not(feature = "board-devkit"))]
     pub lat_pin: Peri<'static, PIN_12>,
-    #[cfg(feature = "devkit_remap")]
+    #[cfg(feature = "board-devkit")]
     pub clk_pin: Peri<'static, PIN_12>,
-    #[cfg(feature = "devkit_remap")]
+    #[cfg(feature = "board-devkit")]
     pub lat_pin: Peri<'static, PIN_11>,
     pub oe_pin: Peri<'static, PIN_13>,
 }
@@ -90,13 +88,13 @@ impl Hub75Pins {
             c_pin: pin_8,
             d_pin: pin_9,
             e_pin: pin_10,
-            #[cfg(not(feature = "devkit_remap"))]
+            #[cfg(not(feature = "board-devkit"))]
             clk_pin: pin_11,
-            #[cfg(not(feature = "devkit_remap"))]
+            #[cfg(not(feature = "board-devkit"))]
             lat_pin: pin_12,
-            #[cfg(feature = "devkit_remap")]
+            #[cfg(feature = "board-devkit")]
             clk_pin: pin_12,
-            #[cfg(feature = "devkit_remap")]
+            #[cfg(feature = "board-devkit")]
             lat_pin: pin_11,
             oe_pin: pin_13,
         }
