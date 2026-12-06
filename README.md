@@ -45,7 +45,8 @@ code runs in a desktop simulator.
 | WS2812 | 39 | PIO1 |
 
 The devkit PCB also rotates the address lines and swaps G/B through its level shifter.
-`board-devkit` enables the driver's `devkit_remap` feature, which corrects both in the pixel path.
+`board-devkit` selects the devkit wiring in `firmware/src/board.rs`, which the driver applies when
+it encodes each pixel.
 
 `eth_test` uses its own W6100 wiring: MISO 16, CS 17, SCK 18, MOSI 19, RST 20, INT 21.
 
@@ -91,14 +92,15 @@ tools/              mock_cluster_server.py: stand-in for the cluster API
 
 Select exactly one panel or board when building `firmware`:
 
-| Feature | Panel | Driver features |
-|---|---|---|
-| `panel-128` | 128x128, GBR | `hub75-driver/gbr_128x128` |
-| `board-devkit` | 128x128 on the devkit PCB | `panel-128` + `hub75-driver/devkit_remap` |
-| `panel-64` | 64x64, GBR | `hub75-driver/gbr_64x64` |
-| `panel-waveshare-64x32` | 64x32, RGB | `hub75-driver/waveshare_64x32` |
+| Feature | Panel | Driver size | Wiring (`firmware::board`) |
+|---|---|---|---|
+| `panel-128` | 128x128, GBR | `size_128x128` | `wiring::Gbr` |
+| `board-devkit` | 128x128 on the devkit PCB | `size_128x128` | `board::Devkit` |
+| `panel-64` | 64x64, GBR | `size_64x64` | `wiring::Gbr` |
+| `panel-waveshare-64x32` | 64x32, RGB | `size_64x32` | `wiring::Rgb` |
 
-`hub75-driver` refuses to compile without exactly one `size_*` and one `color_*` feature. Every
+`hub75-driver` refuses to compile without exactly one `size_*` feature. The chip (`rp235xa` /
+`rp235xb`) is also the application's choice. Every
 binary links the driver, so `eth_test` needs a panel feature too even though it doesn't use one.
 
 Optional extras:
@@ -194,13 +196,16 @@ and the tests above.
 - **PIO0** runs three state machines: pixel data shift-out, row addressing and latching, and the
   output-enable pulse width.
 - **Binary code modulation:** each row is sent as 8 bit planes. The OE state machine holds plane
-  *n* on for `2^n x BCM_BRIGHTNESS` cycles, which gives 8 bits per channel with a gamma LUT.
+  *n* on for `2^n x BCM_BRIGHTNESS` cycles (scaled by the brightness), which gives 8 bits per
+  channel with a gamma LUT.
 - **Chained DMA, no CPU:** CH0 streams the framebuffer into the data SM. When it finishes, it
   chains to CH1, which copies the current `fb_ptr` into CH0's read address and chains back. CH2
-  and CH3 do the same with the BCM delay table. The panel refreshes forever with no interrupts.
-- **Double buffering:** draw into the back buffer, then `commit()` swaps `fb_ptr`. `commit()`
-  waits until DMA has moved onto the new buffer before clearing the old one. That takes up to one
-  scan (about 3 ms at 128x128).
+  and CH3 do the same with the BCM delay table. The panel refreshes forever without the CPU.
+- **Double buffering:** draw into the back buffer, then `commit().await` swaps `fb_ptr`. It
+  waits, without blocking the executor, until DMA has moved onto the new buffer (CH1's completion
+  interrupt on `DMA_IRQ_1`), then clears the old one for the next frame. That takes up to one scan.
+- **Brightness:** `set_brightness` rescales the BCM on-times, so it takes effect immediately
+  without redrawing.
 - **Coordinates:** drawing uses logical coordinates (`LOGICAL_WIDTH` x `LOGICAL_HEIGHT`, 128x128
   on the big panel). The driver maps them onto the physical scan chain (`DISPLAY_WIDTH` x
   `DISPLAY_HEIGHT`, 256x64).
@@ -252,7 +257,6 @@ These are work in progress, not settled design:
   `panel-128` (`board-devkit` includes it). With `panel-64`/`panel-waveshare-64x32` only
   `basic_panel` and `eth_test` build, and the `graphics-common` animations are drawn for 128x128
   and get cropped.
-- **`commit()` busy-waits** up to one scan and blocks the core-0 executor.
 - **Rust plugins can't load on hardware.** They aren't linked with the plugin linker script:
   the header sits at 0x10104, not 0, and the padded `.bin` (~66 KB) exceeds the loader's 64 KB
   buffer. The C plugins load fine, and Rust plugins work in the simulator.
