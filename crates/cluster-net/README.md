@@ -1,220 +1,52 @@
 # cluster-net
 
-REST API client library for cluster-matrix, providing read-only access to cluster data.
+A `no_std` async HTTP client for the cluster API, built on `reqwless` and
+`embedded-nal-async`. Responses are parsed with `serde-json-core` straight into
+`cluster-core`'s fixed-capacity types.
 
-## Features
-
-- **No-std compatible** - Works in embedded environments
-- **Async/await** - Built on Embassy and embedded-nal-async
-- **HTTP and HTTPS** - Optional TLS support via the `tls` feature
-- **JSON parsing** - Uses serde-json-core for no-std JSON deserialization
-- **Read-only API** - Fetch cluster data, layouts, and poll for updates
+The API contract, the build-time `CLUSTER_API_URL` and the mock server are described in the
+main README (Cluster API section).
 
 ## Usage
 
-### Basic HTTP Example
-
 ```rust
-use cluster_net::{Client, ClientConfig, Endpoints};
 use cluster_core::types::ClusterId;
+use cluster_net::client::{Client, ClientConfig};
+use cluster_net::endpoints::Endpoints;
+use cluster_net::{CLUSTER_BUFFER_SIZE, Result};
 
-async fn fetch_cluster_data<T, D>(tcp: &T, dns: &D)
+async fn occupancy<T, D>(tcp: &T, dns: &D, buffer: &mut [u8; CLUSTER_BUFFER_SIZE]) -> Result<u8>
 where
     T: embedded_nal_async::TcpConnect,
     D: embedded_nal_async::Dns,
 {
-    // Create client configuration
-    let config = ClientConfig::new("http://api.example.com")
-        .unwrap()
-        .with_timeout(10000); // 10 second timeout
-
-    // Create HTTP client
+    // Base URL without a trailing slash; paths are appended as /cluster/{id}.
+    let config = ClientConfig::new("http://192.168.1.10:8080")?;
     let mut client = Client::new(config, tcp, dns);
 
-    // Fetch cluster data
-    let mut buffer = [0u8; 8192];
-    let cluster = Endpoints::get_cluster(&mut client, ClusterId::F0, &mut buffer)
-        .await
-        .unwrap();
-
-    println!("Cluster has {} seats", cluster.seats.len());
+    let cluster = Endpoints::get_cluster(&mut client, ClusterId::F0, buffer).await?;
+    Ok(cluster.get_stats().occupancy_percentage())
 }
 ```
 
-### HTTPS Example (with `tls` feature)
+- **Buffers:** one compact-JSON cluster (270 seats max) fits `CLUSTER_BUFFER_SIZE` (24 KB).
+  `Endpoints::get_layout` fetches every cluster at once; the response and the parsed `Layout`
+  (~67 KB) are meant for hosts and tests, not the firmware.
+- **Timeouts:** the client has none of its own. Bound each request with the socket timeout and
+  `embassy_time::with_timeout`, as `cluster_matrix` does.
+- **Errors:** every call returns `cluster_net::Result`; `Error` distinguishes connection, HTTP
+  status, parse/deserialization, buffer size, timeout and URL errors.
 
-```rust
-use cluster_net::{Client, ClientConfig, Endpoints, TlsConfigBuilder};
-use cluster_core::types::ClusterId;
+## TLS (`tls` feature)
 
-// Embed CA certificate at compile time
-const CA_CERT: &[u8] = include_bytes!("../certs/root-ca.der");
+`Client::new_with_tls` takes an `embedded-tls` configuration from
+`cluster_net::tls::create_tls_config` (no certificate verification) or
+`create_tls_config_with_psk` (pre-shared key). Both need a caller-supplied RNG seed and two
+`TLS_BUFFER_SIZE` (16 KB) buffers. Certificate verification is not available, and TLS has not
+been tested against a real server; the production firmware uses plain HTTP.
 
-async fn fetch_cluster_data_https<T, D>(tcp: &T, dns: &D)
-where
-    T: embedded_nal_async::TcpConnect,
-    D: embedded_nal_async::Dns,
-{
-    // Configure TLS
-    let tls = TlsConfigBuilder::new()
-        .with_server_name("api.example.com")
-        .with_ca_certificate(CA_CERT)
-        .build();
+## Features
 
-    // Create HTTPS client
-    let config = ClientConfig::new("https://api.example.com").unwrap();
-    let mut client = Client::new_with_tls(config, tcp, dns, tls);
-
-    // Fetch cluster data (same API as HTTP)
-    let mut buffer = [0u8; 8192];
-    let cluster = Endpoints::get_cluster(&mut client, ClusterId::F0, &mut buffer)
-        .await
-        .unwrap();
-
-    println!("Cluster has {} seats", cluster.seats.len());
-}
-```
-
-### Fetching Complete Layout
-
-```rust
-use cluster_net::{Client, Endpoints};
-
-async fn fetch_layout<T, D>(client: &mut Client<'_, T, D>)
-where
-    T: embedded_nal_async::TcpConnect,
-    D: embedded_nal_async::Dns,
-{
-    // Use a larger buffer for the complete layout
-    let mut buffer = [0u8; 16384];
-
-    let layout = Endpoints::get_layout(client, &mut buffer)
-        .await
-        .unwrap();
-
-    println!("Layout contains clusters: f0, f1, f1b, f2, f4, f6");
-}
-```
-
-### Polling for Updates
-
-```rust
-use cluster_net::{Client, Endpoints};
-use cluster_core::types::ClusterId;
-use embassy_time::{Duration, Timer};
-
-async fn poll_cluster_updates<T, D>(client: &mut Client<'_, T, D>)
-where
-    T: embedded_nal_async::TcpConnect,
-    D: embedded_nal_async::Dns,
-{
-    let mut buffer = [0u8; 8192];
-
-    loop {
-        match Endpoints::poll_cluster(client, ClusterId::F0, &mut buffer).await {
-            Ok(cluster) => {
-                println!("Occupancy: {}%", cluster.occupancy_percentage());
-            }
-            Err(e) => {
-                eprintln!("Poll error: {:?}", e);
-            }
-        }
-
-        // Wait 30 seconds before next poll
-        Timer::after(Duration::from_secs(30)).await;
-    }
-}
-```
-
-## Feature Flags
-
-- `std` - Enable standard library support (for testing and non-embedded use)
-- `defmt` - Enable defmt logging for debugging
-- `tls` - Enable HTTPS/TLS support via embedded-tls
-
-## API Endpoints
-
-### `Endpoints::get_cluster(client, cluster_id, buffer) -> Result<Cluster>`
-
-Fetch data for a specific cluster by ID.
-
-**Parameters:**
-- `client` - Mutable reference to HTTP/HTTPS client
-- `cluster_id` - ClusterId enum (F0, F1, F1b, F2, F4, F6)
-- `buffer` - Mutable byte buffer for response (recommended: 8KB+)
-
-**Returns:** `Cluster` struct with seat data, zones, and attributes
-
-### `Endpoints::get_layout(client, buffer) -> Result<Layout>`
-
-Fetch the complete layout containing all clusters.
-
-**Parameters:**
-- `client` - Mutable reference to HTTP/HTTPS client
-- `buffer` - Mutable byte buffer for response (recommended: 16KB+)
-
-**Returns:** `Layout` struct with all cluster data
-
-### `Endpoints::poll_cluster(client, cluster_id, buffer) -> Result<Cluster>`
-
-Poll for cluster updates. This is an alias for `get_cluster` intended for periodic polling.
-
-## TLS Configuration
-
-### Certificate Formats
-
-The TLS implementation expects certificates in DER format. To convert PEM to DER:
-
-```bash
-# Convert PEM certificate to DER
-openssl x509 -in cert.pem -outform der -out cert.der
-```
-
-### Security Considerations
-
-**Certificate Verification:**
-- Embed certificates at compile time using `include_bytes!`
-
-**Server Name Indication (SNI):**
-- Always set the server name with `.with_server_name()`
-- Must match the certificate's Common Name or SAN
-
-**Memory Requirements:**
-- TLS requires larger buffers (~16KB for RX/TX)
-- Budget ~32KB+ RAM for TLS operations
-
-## Error Handling
-
-All network operations return `Result<T, cluster_net::Error>`:
-
-```rust
-use cluster_net::Error;
-
-match Endpoints::get_cluster(client, ClusterId::F0, buffer).await {
-    Ok(cluster) => {
-        // Handle cluster data
-    }
-    Err(Error::ConnectionError) => {
-        // Network connection failed
-    }
-    Err(Error::InvalidStatus(code)) => {
-        // HTTP error (e.g., 404, 500)
-    }
-    Err(Error::DeserializationError) => {
-        // JSON parsing failed
-    }
-    Err(e) => {
-        // Other errors
-    }
-}
-```
-
-## Dependencies
-
-- `reqwless` - Embedded HTTP client
-- `embedded-nal-async` - Network abstraction layer
-- `serde-json-core` - No-std JSON parsing
-- `heapless` - Stack-allocated data structures
-- `cluster-core` - Cluster data models
-- `embedded-tls` (optional) - TLS 1.3 implementation
-- `rand` (optional) - Random number generation for TLS
+- `std`: serde's `std` support, for host use and tests.
+- `defmt`: defmt logging (also enables `reqwless/defmt`).
+- `tls`: HTTPS through `embedded-tls`.
