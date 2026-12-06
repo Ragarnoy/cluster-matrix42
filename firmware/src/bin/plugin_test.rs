@@ -7,13 +7,13 @@
 use core::ptr::addr_of_mut;
 use defmt::{info, unwrap, warn};
 use embassy_executor::{Executor, Spawner};
+use embassy_rp::gpio;
 use embassy_rp::multicore::spawn_core1;
-use embassy_rp::peripherals::*;
-use embassy_rp::{Peri, gpio};
 use embassy_time::{Duration, Timer};
 use embedded_graphics_core::pixelcolor::{Rgb565, raw::RawU16};
-use firmware::{CORE1_STACK, DISPLAY_MEMORY, DmaChannels, EXECUTOR1, Hub75Pins};
-use hub75_driver::{DisplayMemory, Hub75, LOGICAL_HEIGHT, LOGICAL_WIDTH};
+use firmware::board::Display;
+use firmware::{CORE1_STACK, EXECUTOR1};
+use hub75_driver::{LOGICAL_HEIGHT, LOGICAL_WIDTH};
 use plugin_host::PluginRuntime;
 use {defmt_rtt as _, panic_probe as _};
 
@@ -42,54 +42,14 @@ async fn main(spawner: Spawner) {
         },
     );
 
-    let pins = Hub75Pins::for_board(
-        p.PIN_0, p.PIN_1, p.PIN_2, p.PIN_3, p.PIN_4, p.PIN_5, p.PIN_6, p.PIN_7, p.PIN_8, p.PIN_9,
-        p.PIN_10, p.PIN_11, p.PIN_12, p.PIN_13,
-    );
-
-    let dma_channels = DmaChannels {
-        dma_ch0: p.DMA_CH0,
-        dma_ch1: p.DMA_CH1,
-        dma_ch2: p.DMA_CH2,
-        dma_ch3: p.DMA_CH3,
-    };
-
-    // Core 0 handles Hub75 matrix with plugins
-    spawner.spawn(unwrap!(matrix_task(p.PIO0, dma_channels, pins)));
+    // Core 0 handles the Hub75 matrix with plugins
+    let display = firmware::hub75_display!(p);
+    spawner.spawn(unwrap!(matrix_task(display)));
 }
 
 #[embassy_executor::task]
-async fn matrix_task(pio: Peri<'static, PIO0>, dma_channels: DmaChannels, pins: Hub75Pins) {
+async fn matrix_task(mut display: Display) {
     info!("Starting Hub75 LED matrix with plugin system");
-
-    // Create the LED matrix driver with PIO + DMA
-    let mut display = Hub75::new(
-        pio,
-        (
-            dma_channels.dma_ch0,
-            dma_channels.dma_ch1,
-            dma_channels.dma_ch2,
-            dma_channels.dma_ch3,
-        ),
-        DISPLAY_MEMORY.init(DisplayMemory::new()),
-        // RGB data pins
-        pins.r1_pin,
-        pins.g1_pin,
-        pins.b1_pin,
-        pins.r2_pin,
-        pins.g2_pin,
-        pins.b2_pin,
-        pins.clk_pin,
-        // Address pins
-        pins.a_pin,
-        pins.b_pin,
-        pins.c_pin,
-        pins.d_pin,
-        pins.e_pin,
-        // Control pins
-        pins.lat_pin,
-        pins.oe_pin,
-    );
     info!("Hub75 driver initialized");
 
     // Initialize the plugin runtime
@@ -167,7 +127,7 @@ async fn matrix_task(pio: Peri<'static, PIO0>, dma_channels: DmaChannels, pins: 
 
         // Commit the buffer to make it visible
         let commit_start = embassy_time::Instant::now();
-        display.commit();
+        display.commit().await;
         let commit_time = commit_start.elapsed();
 
         if frame_counter.is_multiple_of(60) {
@@ -190,9 +150,9 @@ async fn matrix_task(pio: Peri<'static, PIO0>, dma_channels: DmaChannels, pins: 
 /// Copy the plugin's RGB565 framebuffer into the display's draw buffer.
 ///
 /// Goes through `Hub75::set_pixel`, so the driver's logical-to-physical mapping,
-/// color order, gamma and `devkit_remap` all apply. Every pixel is written, so
+/// wiring (color order, devkit remap) and gamma all apply. Every pixel is written, so
 /// the draw buffer needs no clearing first.
-fn copy_framebuffer_to_display(plugin_fb: &plugin_api::FrameBuffer, display: &mut Hub75) {
+fn copy_framebuffer_to_display(plugin_fb: &plugin_api::FrameBuffer, display: &mut Display) {
     for (i, &raw) in plugin_fb.pixels.iter().enumerate() {
         let x = i % plugin_api::DISPLAY_WIDTH;
         let y = i / plugin_api::DISPLAY_WIDTH;

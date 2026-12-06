@@ -1,12 +1,14 @@
 # cluster-matrix
 
-Rust workspace for a HUB75 LED matrix cluster on RP2040/RP2350 (embassy-rp).
+Rust workspace for a HUB75 LED matrix cluster on the RP2350 (embassy-rp). The HUB75 driver is RP2350-only.
 
 Crates (`crates/`): `cluster-core`, `cluster-net`, `graphics-common`, `hub75-driver`, `plugin-api`,
 `plugin-host`. Binaries live in `firmware/src/bin/` (`cluster_matrix`, `basic_panel`, `plugin_test`,
 `eth_test`). Firmware features: one of `panel-128`, `panel-64`, `panel-waveshare-64x32`,
-`board-devkit` (= `panel-128` + driver `devkit_remap`); optional `plugins` (plugin-host and the
-example plugin build) and `tls`.
+`board-devkit` (= `panel-128` + the devkit wiring); optional `plugins` (plugin-host and the
+example plugin build) and `tls`. Everything board-specific (color order, devkit remap, CLK/LAT
+pins, interrupt bindings) is in `firmware/src/board.rs`; the driver only knows panel sizes and
+takes a `wiring::Wiring` type.
 
 ## hub75-driver: the DMA control-channel pattern
 
@@ -31,7 +33,11 @@ Key details that are deliberate, not accidental:
 - `al1_ctrl()` is used to program CTRL **without** triggering. `CTRL_TRIG` (and the last register
   of each alias group) is a trigger register — a plain `write` to it starts the channel. Do not
   "simplify" these into `ctrl_trig().write()`.
-- `irq_quiet = true` everywhere: the display just runs, nothing needs waking.
+- `irq_quiet = true` on CH0, CH2 and CH3. CH1 is the exception: its completion (the moment CH0
+  restarts from `fb_ptr`) is what `commit().await` waits for. It is routed to `DMA_IRQ_1`
+  (`INTE1`), the driver owns that line (`DmaInterruptHandler`, bound by the app), and the bit is
+  enabled only while a commit waits, through the RP2350 atomic set/clear register aliases so the
+  handler and the task never race. The rest of the time the loop raises no interrupts.
 - Startup order (`Hub75DmaChannels::new` in `dma.rs`, the only DMA setup): CH0 is written with
   `EN = 1` through `al1_ctrl` (enabled, not triggered); CH1-3 with `EN = 0`. Then CH1/CH3 are
   enabled via `ctrl_trig().modify()`, which *is* a trigger. CH1's chain starts the already-enabled
@@ -41,8 +47,10 @@ Key details that are deliberate, not accidental:
 - `Hub75DmaChannels` has a `Drop` that clears `EN` on all four (via `al1_ctrl`, so chain triggers
   are ignored; the intended RP2350-E5 mitigation) and then aborts them together. Compile-tested only:
   the firmware never drops the driver.
-- `fb_ptr` is published with a `compiler_fence(Release)` + volatile write in `commit()`, and a
-  fence precedes the start triggers in `Hub75DmaChannels::new`.
+- `fb_ptr` is published with a `compiler_fence(Release)` + volatile write
+  (`DisplayMemory::publish`), and a fence precedes the start triggers in `Hub75DmaChannels::new`.
+- Brightness rewrites the BCM delay table (volatile writes) that CH2/CH3 re-read every scan, so
+  it applies to the current frame without redrawing; at 255 it equals the old fixed table.
 - **Single-slot indirection** (`incr_read = false` on one `fb_ptr` variable) is the right choice
   here because the flip is *CPU-paced* — the app decides at `commit()`, and a repeated frame is
   correct when nothing new was drawn.
@@ -67,21 +75,11 @@ because RX is *line-paced* rather than CPU-paced:
 `DISPLAY_WIDTH`/`DISPLAY_HEIGHT` are the *physical* scan chain the framebuffer is laid out for
 (256x64 for a 128x128 panel). `LOGICAL_WIDTH`/`LOGICAL_HEIGHT` are what drawing code sees:
 `Hub75::set_pixel`, `size()` and the `DrawTarget` impl all use logical coordinates, and
-`logical_to_physical` in `lib.rs` is the only place that maps between them. Only code that writes
-the raw buffer through `get_buffer_mut` works in physical coordinates; nothing in the repo does
-today, so prefer `set_pixel` (it also applies color order, gamma and `devkit_remap`).
+`logical_to_physical` in `lib.rs` is the only place that maps between them. There is no raw
+buffer access any more; `set_pixel` also applies gamma and the board's `Wiring`.
 
 Content sizes are fixed by design: the cluster UI canvas
 (`cluster_core::visualization::display::DISPLAY_WIDTH/HEIGHT`) and the plugin framebuffer
 (`plugin_api::DISPLAY_WIDTH/HEIGHT`, part of the C ABI) are both 128x128. `cluster_matrix` and
-`plugin_test` therefore require `panel-128` (`plugin_test` also `plugins`) and have a compile-time assert that the
-panel's logical size matches.
-
-## Known issues in hub75-driver (not yet fixed)
-
-1. **`commit()` spins up to a full frame** (`memory.rs`). The busy-wait on `ch(0).read_addr()`
-   landing in the new buffer is ~3 ms at 128x128 and blocks the executor. The reason for the wait
-   is correct (see the doc comment); the wait itself should be async: set `irq_quiet = false` on
-   CH1 and wake on the swap, or at least `yield_now()` in the loop.
-2. **`DmaStatus` is near-dead** (`dma.rs`). Only constructed by `Hub75::get_dma_status`, and
-   `is_healthy`'s transfer-count checks are almost always trivially true.
+`plugin_test` therefore require `panel-128` (`plugin_test` also `plugins`) and have a
+compile-time assert that the panel's logical size matches.

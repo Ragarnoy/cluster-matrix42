@@ -31,11 +31,8 @@ use embassy_sync::channel::{Channel, Receiver, Sender};
 use embassy_sync::rwlock::RwLock;
 use embassy_time::{Delay, Duration, Timer, block_for, with_timeout};
 use embedded_hal_bus::spi::ExclusiveDevice;
-use firmware::{
-    CORE1_STACK, DISPLAY_MEMORY, DmaChannels, EXECUTOR1, Hub75Pins, LAYOUT, LayoutLock,
-    SELECTED_CLUSTER,
-};
-use hub75_driver::{DisplayMemory, Hub75};
+use firmware::board::Display;
+use firmware::{CORE1_STACK, EXECUTOR1, LAYOUT, LayoutLock, SELECTED_CLUSTER};
 use static_cell::{ConstStaticCell, StaticCell};
 use {defmt_rtt as _, panic_probe as _};
 
@@ -48,7 +45,7 @@ const _: () = assert!(
 );
 
 /// Base URL of the cluster API, set at build time, e.g.
-/// `CLUSTER_API_URL=http://10.0.0.5:8080 cargo run --release --features devkit --bin cluster_matrix`.
+/// `CLUSTER_API_URL=http://10.0.0.5:8080 cargo run --release --features board-devkit --bin cluster_matrix`.
 /// Unset or empty: the firmware runs on the built-in sample layout and never polls.
 const CLUSTER_API_URL: Option<&str> = match option_env!("CLUSTER_API_URL") {
     Some(url) if !url.is_empty() => Some(url),
@@ -163,25 +160,8 @@ async fn main(spawner: Spawner) {
     );
 
     // Core 0: HUB75 display only
-    let pins = Hub75Pins::for_board(
-        p.PIN_0, p.PIN_1, p.PIN_2, p.PIN_3, p.PIN_4, p.PIN_5, p.PIN_6, p.PIN_7, p.PIN_8, p.PIN_9,
-        p.PIN_10, p.PIN_11, p.PIN_12, p.PIN_13,
-    );
-
-    let dma_channels = DmaChannels {
-        dma_ch0: p.DMA_CH0,
-        dma_ch1: p.DMA_CH1,
-        dma_ch2: p.DMA_CH2,
-        dma_ch3: p.DMA_CH3,
-    };
-
-    spawner.spawn(unwrap!(display_task(
-        p.PIO0,
-        dma_channels,
-        pins,
-        layout,
-        rx
-    )));
+    let display = firmware::hub75_display!(p);
+    spawner.spawn(unwrap!(display_task(display, layout, rx)));
 }
 
 // ---------------------------------------------------------------------------
@@ -190,38 +170,11 @@ async fn main(spawner: Spawner) {
 
 #[embassy_executor::task]
 async fn display_task(
-    pio: Peri<'static, PIO0>,
-    dma_channels: DmaChannels,
-    pins: Hub75Pins,
+    mut display: Display,
     layout: &'static LayoutLock,
     receiver: Receiver<'static, CriticalSectionRawMutex, ClusterId, 8>,
 ) {
     info!("Starting Hub75 LED matrix");
-
-    let mut display = Hub75::new(
-        pio,
-        (
-            dma_channels.dma_ch0,
-            dma_channels.dma_ch1,
-            dma_channels.dma_ch2,
-            dma_channels.dma_ch3,
-        ),
-        DISPLAY_MEMORY.init(DisplayMemory::new()),
-        pins.r1_pin,
-        pins.g1_pin,
-        pins.b1_pin,
-        pins.r2_pin,
-        pins.g2_pin,
-        pins.b2_pin,
-        pins.clk_pin,
-        pins.a_pin,
-        pins.b_pin,
-        pins.c_pin,
-        pins.d_pin,
-        pins.e_pin,
-        pins.lat_pin,
-        pins.oe_pin,
-    );
 
     info!("Hub75 driver initialized");
 
@@ -269,7 +222,7 @@ async fn display_task(
             let anim_time = anim_start.elapsed();
 
             let commit_start = embassy_time::Instant::now();
-            display.commit();
+            display.commit().await;
             let commit_time = commit_start.elapsed();
 
             if frame_counter.is_multiple_of(60) {
