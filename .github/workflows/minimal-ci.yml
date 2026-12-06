@@ -30,14 +30,11 @@ jobs:
       - name: Check formatting
         run: cargo fmt --all -- --check
       # Host-side library crates: check each feature independently.
-      # --exclude-features tls: embedded-tls 0.18 has an upstream bug
-      # (SequenceOf/SetOf used without enabling der's heapless feature)
       - name: Check host crates (each feature)
         run: |
           cargo hack check --each-feature --no-dev-deps \
             -p graphics-common -p cluster-core -p cluster-net \
-            -p plugin-api \
-            --exclude-features tls
+            -p plugin-api
           cargo hack check -p simulator
       # Embedded crates: check against the thumbv8m target.
       - name: Check embedded crates
@@ -53,7 +50,6 @@ jobs:
           cargo hack clippy --each-feature --no-dev-deps \
             -p graphics-common -p cluster-core -p cluster-net \
             -p plugin-api \
-            --exclude-features tls \
             -- -D warnings
           cargo clippy -p simulator -- -D warnings
       - name: Clippy - embedded crates
@@ -88,6 +84,7 @@ jobs:
           cargo test -p simulator
           cargo test -p graphics-common --features std
           cargo test -p cluster-core --features std
+          cargo test -p cluster-net
           cargo test -p cluster-net
       - name: Check binary size
         if: github.event_name == 'pull_request'

@@ -26,9 +26,9 @@ lto = true
 # Local dependencies
 graphics-common = { path = "crates/graphics-common" }
 cluster-core = { path = "crates/cluster-core" }
-cluster-macros = { path = "crates/cluster-macros" }
 cluster-net = { path = "crates/cluster-net" }
 plugin-api = { path = "plugins/plugin-api" }
+plugin-host = { path = "plugins/plugin-host" }
 hub75-driver = { path = "crates/hub75-driver" }
 
 # Embedded dependencies
@@ -41,12 +41,22 @@ defmt-rtt = { version = "1.0" }
 panic-probe = { version = "1.0" }
 
 # Embassy dependencies
-cortex-m = { version = "0.7", features = ["inline-asm"] }
 cortex-m-rt = { version = "0.7" }
-embassy-executor = { git = "https://github.com/embassy-rs/embassy" }
-embassy-rp = { git = "https://github.com/embassy-rs/embassy" }
-embassy-time = { git = "https://github.com/embassy-rs/embassy" }
-embassy-sync = { git = "https://github.com/embassy-rs/embassy" }
+# crates.io releases (these match the git revision previously locked, 10dab9e).
+embassy-executor = "0.10"
+embassy-rp = "0.10"
+embassy-time = "0.5"
+embassy-sync = "0.8"
+embassy-futures = "0.1"
+embassy-net = "0.9"
+embassy-net-wiznet = "0.3"
+
+# Networking
+embedded-nal-async = "0.9"
+embedded-hal-bus = "0.3"
+
+# Serialization
+serde = { version = "1.0.228", default-features = false, features = ["derive"] }
 
 # Misc dependencies
 static_cell = "2.1"
