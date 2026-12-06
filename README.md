@@ -223,6 +223,9 @@ writes trigger and why the start order matters. Read it before changing `dma.rs`
   `RwLock<Layout>` under a short write lock. The WS2812 task blinks a heartbeat and cycles the
   selected cluster every 5 s. With the `demo` feature, `demo_seat_task` also flips a sample
   seat's status every 50 s.
+- If the W6100 fails to initialize (missing or faulty chip), core 1 logs the error and runs
+  without network: the display keeps showing the boot data, and the WS2812 heartbeat blinks red
+  instead of green.
 - At boot, `cluster_core::sample::sample_layout()` provides a sample layout until the network has
   data. The simulator renders the same layout, and `simulator/assets/layout.json` is generated from
   it (a `cluster-core` test fails if the two drift; regenerate with
