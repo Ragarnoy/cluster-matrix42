@@ -23,11 +23,11 @@ cortex-m-rt = { workspace = true }
 embassy-executor = { workspace = true, features = ["platform-cortex-m", "executor-thread", "executor-interrupt", "defmt"] }
 embassy-rp = { workspace = true, features = ["defmt", "unstable-pac", "time-driver", "critical-section-impl", "rp235xb"] }
 embassy-time = { workspace = true, features = ["defmt", "defmt-timestamp-uptime"] }
-embassy-futures = { git = "https://github.com/embassy-rs/embassy" }
+embassy-futures = { workspace = true }
 
 # Networking
-embassy-net = { git = "https://github.com/embassy-rs/embassy", features = ["defmt", "tcp", "dns", "dhcpv4", "medium-ethernet"] }
-embassy-net-wiznet = { git = "https://github.com/embassy-rs/embassy", features = ["defmt"] }
+embassy-net = { workspace = true, features = ["defmt", "tcp", "dns", "dhcpv4", "medium-ethernet"] }
+embassy-net-wiznet = { workspace = true, features = ["defmt"] }
 
 # HAL and utilities
 embedded-hal-bus = { version = "0.3.0", features = ["async"] }

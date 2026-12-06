@@ -25,9 +25,9 @@ embassy-sync = { workspace = true }
 
 # Networking
 cluster-net = { workspace = true, features = ["defmt"] }
-embassy-futures = { git = "https://github.com/embassy-rs/embassy" }
-embassy-net = { git = "https://github.com/embassy-rs/embassy", features = ["defmt", "tcp", "dns", "dhcpv4", "medium-ethernet"] }
-embassy-net-wiznet = { git = "https://github.com/embassy-rs/embassy", features = ["defmt"] }
+embassy-futures = { workspace = true }
+embassy-net = { workspace = true, features = ["defmt", "tcp", "dns", "dhcpv4", "medium-ethernet"] }
+embassy-net-wiznet = { workspace = true, features = ["defmt"] }
 embedded-hal-bus = { version = "0.3.0", features = ["async"] }
 embedded-nal-async = "0.9"
 
