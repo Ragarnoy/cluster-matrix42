@@ -250,14 +250,7 @@ pub fn sample_layout() -> Result<Layout, &'static str> {
     f6.message = make_message_string("Coucou c'est haut")?;
 
     // Create the complete layout
-    let layout: Layout = Layout {
-        f0,
-        f1,
-        f1b,
-        f2,
-        f4,
-        f6,
-    };
+    let layout = Layout::new([f0, f1, f1b, f2, f4, f6]);
 
     Ok(layout)
 }

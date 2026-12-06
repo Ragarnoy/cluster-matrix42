@@ -4,9 +4,9 @@ use crate::models::{Cluster, Layout, Seat};
 use crate::types::{ClusterId, Kind, Status};
 use crate::visualization::display::{
     DEFAULT_LAYOUT, DISPLAY_WIDTH, DisplayLayout, FLOOR_BAR_SPACING, FLOOR_BARS_Y,
-    FLOOR_INFO_LEFT_MARGIN, FLOOR_INFO_WIDTH, FLOOR_TEXT_BASELINE_Y, FLOOR_TEXT_X,
-    MOTD_LINE_HEIGHT, MOTD_TEXT_Y, SPLIT_FLOOR_GAP, STATUS_BAR_HEIGHT, STATUS_BAR_SIDE_MARGIN,
-    ZONE_TEXT_Y_OFFSET, visual,
+    FLOOR_INDICATOR_COUNT, FLOOR_INFO_LEFT_MARGIN, FLOOR_INFO_WIDTH, FLOOR_TEXT_BASELINE_Y,
+    FLOOR_TEXT_X, MOTD_LINE_HEIGHT, MOTD_TEXT_Y, SPLIT_FLOOR_GAP, STATUS_BAR_HEIGHT,
+    STATUS_BAR_SIDE_MARGIN, ZONE_TEXT_Y_OFFSET, visual,
 };
 use embedded_graphics::{
     mono_font::{MonoTextStyle, ascii::FONT_6X10},
@@ -15,9 +15,28 @@ use embedded_graphics::{
     primitives::{PrimitiveStyle, Rectangle},
     text::Text,
 };
-use heapless::String;
 
 /// Main cluster renderer
+/// A row of the floor sidebar, which mirrors the building.
+enum SidebarRow {
+    /// A floor with no cluster, drawn greyed out.
+    Inactive,
+    /// The clusters on this floor, each with its share of the row width (%).
+    Clusters(&'static [(ClusterId, u32)]),
+}
+
+/// The sidebar, top row first: one row per building floor. A cluster missing
+/// from this table has no bar.
+const SIDEBAR: [SidebarRow; FLOOR_INDICATOR_COUNT] = [
+    SidebarRow::Clusters(&[(ClusterId::F6, 100)]),
+    SidebarRow::Inactive,
+    SidebarRow::Clusters(&[(ClusterId::F4, 100)]),
+    SidebarRow::Inactive,
+    SidebarRow::Clusters(&[(ClusterId::F2, 100)]),
+    SidebarRow::Clusters(&[(ClusterId::F1, 60), (ClusterId::F1b, 40)]),
+    SidebarRow::Clusters(&[(ClusterId::F0, 100)]),
+];
+
 pub struct ClusterRenderer {
     layout: DisplayLayout,
     selected_cluster: ClusterId,
@@ -50,7 +69,10 @@ impl ClusterRenderer {
         display.clear(visual::BACKGROUND)?;
 
         // `Hidden` falls back to F0, as before.
-        let selected_cluster = layout.cluster(self.selected_cluster).unwrap_or(&layout.f0);
+        let selected_cluster = layout
+            .cluster(self.selected_cluster)
+            .or_else(|| layout.cluster(ClusterId::F0))
+            .expect("F0 always exists");
 
         // Render each component
         Self::render_header(display, &selected_cluster.message, frame)?;
@@ -135,112 +157,55 @@ impl ClusterRenderer {
             .into_styled(PrimitiveStyle::with_fill(visual::FLOOR_INDICATOR_BG))
             .draw(display)?;
 
-        // Draw current floor text
-        let floor_num: String<3> = match self.selected_cluster {
-            ClusterId::Hidden => String::new(),
-            ClusterId::F0 => String::try_from("F0").unwrap(),
-            ClusterId::F1 => String::try_from("F1").unwrap(),
-            ClusterId::F1b => String::try_from("F1b").unwrap(),
-            ClusterId::F2 => String::try_from("F2").unwrap(),
-            ClusterId::F4 => String::try_from("F4").unwrap(),
-            ClusterId::F6 => String::try_from("F6").unwrap(),
-        };
+        // Current floor label
         let text_style = MonoTextStyle::new(&FONT_6X10, visual::TEXT_COLOR);
         Text::new(
-            &floor_num,
+            self.selected_cluster.label(),
             Point::new(FLOOR_TEXT_X, FLOOR_TEXT_BASELINE_Y),
             text_style,
         )
         .draw(display)?;
 
-        self.render_floor_info(
-            display,
-            &layout.f0,
-            Point::new(
-                FLOOR_INFO_LEFT_MARGIN as i32,
-                FLOOR_BARS_Y as i32 + (6i32 * (MOTD_LINE_HEIGHT + FLOOR_BAR_SPACING) as i32),
-            ),
-            FLOOR_INFO_WIDTH,
-            self.selected_cluster == ClusterId::F0,
-        )?;
-
-        let f1_width = ((FLOOR_INFO_WIDTH - SPLIT_FLOOR_GAP) * 60) / 100;
-        self.render_floor_info(
-            display,
-            &layout.f1,
-            Point::new(
-                FLOOR_INFO_LEFT_MARGIN as i32,
-                FLOOR_BARS_Y as i32 + (5i32 * (MOTD_LINE_HEIGHT + FLOOR_BAR_SPACING) as i32),
-            ),
-            f1_width,
-            self.selected_cluster == ClusterId::F1,
-        )?;
-
-        self.render_floor_info(
-            display,
-            &layout.f1b,
-            Point::new(
-                FLOOR_INFO_LEFT_MARGIN as i32 + f1_width as i32 + SPLIT_FLOOR_GAP as i32,
-                FLOOR_BARS_Y as i32 + (5i32 * (MOTD_LINE_HEIGHT + FLOOR_BAR_SPACING) as i32),
-            ),
-            FLOOR_INFO_WIDTH - SPLIT_FLOOR_GAP - f1_width,
-            self.selected_cluster == ClusterId::F1b,
-        )?;
-
-        self.render_floor_info(
-            display,
-            &layout.f2,
-            Point::new(
-                FLOOR_INFO_LEFT_MARGIN as i32,
-                FLOOR_BARS_Y as i32 + (4i32 * (MOTD_LINE_HEIGHT + FLOOR_BAR_SPACING) as i32),
-            ),
-            FLOOR_INFO_WIDTH,
-            self.selected_cluster == ClusterId::F2,
-        )?;
-
-        // Inactive floor - grey filled rectangle
-        Rectangle::new(
-            Point::new(
-                FLOOR_INFO_LEFT_MARGIN as i32,
-                FLOOR_BARS_Y as i32 + (3i32 * (MOTD_LINE_HEIGHT + FLOOR_BAR_SPACING) as i32),
-            ),
-            Size::new(FLOOR_INFO_WIDTH, MOTD_LINE_HEIGHT),
-        )
-        .into_styled(PrimitiveStyle::with_fill(visual::FLOOR_INACTIVE))
-        .draw(display)?;
-
-        self.render_floor_info(
-            display,
-            &layout.f4,
-            Point::new(
-                FLOOR_INFO_LEFT_MARGIN as i32,
-                FLOOR_BARS_Y as i32 + (2i32 * (MOTD_LINE_HEIGHT + FLOOR_BAR_SPACING) as i32),
-            ),
-            FLOOR_INFO_WIDTH,
-            self.selected_cluster == ClusterId::F4,
-        )?;
-
-        // Inactive floor - grey filled rectangle
-        Rectangle::new(
-            Point::new(
-                FLOOR_INFO_LEFT_MARGIN as i32,
-                FLOOR_BARS_Y as i32 + ((MOTD_LINE_HEIGHT + FLOOR_BAR_SPACING) as i32),
-            ),
-            Size::new(FLOOR_INFO_WIDTH, MOTD_LINE_HEIGHT),
-        )
-        .into_styled(PrimitiveStyle::with_fill(visual::FLOOR_INACTIVE))
-        .draw(display)?;
-
-        self.render_floor_info(
-            display,
-            &layout.f6,
-            Point::new(
-                FLOOR_INFO_LEFT_MARGIN as i32,
-                FLOOR_BARS_Y as i32, // At the top
-            ),
-            FLOOR_INFO_WIDTH,
-            self.selected_cluster == ClusterId::F6,
-        )?;
+        let row_pitch = (MOTD_LINE_HEIGHT + FLOOR_BAR_SPACING) as i32;
+        for (row, floor) in SIDEBAR.iter().enumerate() {
+            let y = FLOOR_BARS_Y as i32 + row as i32 * row_pitch;
+            match floor {
+                SidebarRow::Inactive => {
+                    Rectangle::new(
+                        Point::new(FLOOR_INFO_LEFT_MARGIN as i32, y),
+                        Size::new(FLOOR_INFO_WIDTH, MOTD_LINE_HEIGHT),
+                    )
+                    .into_styled(PrimitiveStyle::with_fill(visual::FLOOR_INACTIVE))
+                    .draw(display)?;
+                }
+                SidebarRow::Clusters(clusters) => {
+                    // Split the row between its clusters (percent of the width
+                    // left after the gaps); the last one takes the remainder.
+                    let gaps = SPLIT_FLOOR_GAP * (clusters.len() as u32 - 1);
+                    let available = FLOOR_INFO_WIDTH - gaps;
+                    let mut x = FLOOR_INFO_LEFT_MARGIN as i32;
+                    let mut used = 0;
+                    for (k, &(id, percent)) in clusters.iter().enumerate() {
+                        let width = if k + 1 == clusters.len() {
+                            available - used
+                        } else {
+                            available * percent / 100
+                        };
+                        if let Some(cluster) = layout.cluster(id) {
+                            self.render_floor_info(
+                                display,
+                                cluster,
+                                Point::new(x, y),
+                                width,
+                                self.selected_cluster == id,
+                            )?;
+                        }
+                        used += width;
+                        x += (width + SPLIT_FLOOR_GAP) as i32;
+                    }
+                }
+            }
+        }
 
         Ok(())
     }

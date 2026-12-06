@@ -206,11 +206,9 @@ async fn test_http_client<T: embedded_nal_async::TcpConnect, D: embedded_nal_asy
     match Endpoints::get_layout(&mut client, &mut large_buffer).await {
         Ok(layout) => {
             info!("Successfully fetched layout");
-            info!("  F0 seats: {}", layout.f0.seats.len());
-            info!("  F1 seats: {}", layout.f1.seats.len());
-            info!("  F2 seats: {}", layout.f2.seats.len());
-            info!("  F4 seats: {}", layout.f4.seats.len());
-            info!("  F6 seats: {}", layout.f6.seats.len());
+            for (id, cluster) in layout.iter() {
+                info!("  {} seats: {}", id.label(), cluster.seats.len());
+            }
         }
         Err(e) => {
             error!("Failed to fetch layout: {:?}", e);

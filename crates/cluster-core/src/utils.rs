@@ -209,14 +209,7 @@ macro_rules! layout {
         f4: $f4:expr,
         f6: $f6:expr
     } => {
-        $crate::models::Layout {
-            f0: $f0,
-            f1: $f1,
-            f1b: $f1b,
-            f2: $f2,
-            f4: $f4,
-            f6: $f6,
-        }
+        $crate::models::Layout::new([$f0, $f1, $f1b, $f2, $f4, $f6])
     };
 }
 
@@ -425,10 +418,11 @@ mod tests {
             f6: empty_cluster!("F6")
         };
 
-        assert_eq!(l.f0.name, "F0");
-        assert_eq!(l.f1.name, "F1");
-        assert_eq!(l.f0.seats.len(), 1);
-        assert_eq!(l.f1.seats.len(), 0);
+        use crate::types::ClusterId;
+        assert_eq!(l.cluster(ClusterId::F0).unwrap().name, "F0");
+        assert_eq!(l.cluster(ClusterId::F1).unwrap().name, "F1");
+        assert_eq!(l.cluster(ClusterId::F0).unwrap().seats.len(), 1);
+        assert_eq!(l.cluster(ClusterId::F1).unwrap().seats.len(), 0);
     }
 
     #[test]

@@ -228,11 +228,17 @@ writes trigger and why the start order matters. Read it before changing `dma.rs`
 
 ### Data model (`cluster-core`)
 
-`Layout` holds the six clusters (`f0`, `f1`, `f1b`, `f2`, `f4`, `f6`). Each `Cluster` has seats
-(id, kind, status, x/y), zones, attributes and a message of the day. Without `std` the
-collections are fixed-capacity `heapless` types (270 seats per cluster, 4 zones, 128-character
-message). With `std` they are `Vec`/`String`. Macros (`seat!`, `seats!`, `zone!`, `cluster!`,
-`empty_cluster!`, `layout!`, `extend_seats!`) build layouts in code.
+`ClusterId` is the one list of clusters (`f0`, `f1`, `f1b`, `f2`, `f4`, `f6`): its `ALL`,
+`index()`, `key()` (the API/JSON id) and `label()`. `Layout` stores one `Cluster` per id
+(`layout.cluster(id)`, `layout.iter()`) and serializes as `{"f0": ..., "f1": ...}`; the
+renderer's sidebar (`SIDEBAR` in `renderer.rs`) places each id on its building floor. Each
+`Cluster` has seats (id, kind, status, x/y), zones, attributes and a message of the day.
+
+The collections are fixed-capacity `heapless` types on every target, simulator and tests
+included (270 seats per cluster, 4 zones, 3 attributes, 8-character seat ids, 4-character
+cluster names, 128-character message; see `constants.rs`). Macros (`seat!`, `seats!`, `zone!`,
+`cluster!`, `empty_cluster!`, `layout!`, `extend_seats!`) build layouts in code and panic,
+naming the limit, if one is exceeded.
 
 ### Plugins
 
