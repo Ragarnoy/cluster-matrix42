@@ -16,9 +16,7 @@ use {defmt_rtt as _, panic_probe as _};
 
 #[embassy_executor::main]
 async fn main(spawner: Spawner) {
-    let mut clk_config = embassy_rp::clocks::ClockConfig::rosc();
-    clk_config.core_voltage = embassy_rp::clocks::CoreVoltage::V1_20;
-    let p = embassy_rp::init(embassy_rp::config::Config::new(clk_config));
+    let p = embassy_rp::init(firmware::board::rp_config());
 
     // Spawn Core 1 to handle led blinking
     let led = gpio::Output::new(p.PIN_25, gpio::Level::Low);

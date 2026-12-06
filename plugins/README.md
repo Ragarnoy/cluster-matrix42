@@ -172,10 +172,18 @@ Plugins are automatically compiled when building the host:
 # Embedded (produces .bin files)
 cargo build -p plugin-host --target thumbv8m.main-none-eabihf --release
 
+# On the panel (from firmware/): PLUGIN picks the plugin, default bouncing_ball
+PLUGIN=plasma cargo run --release --features board-devkit,plugins --bin plugin_test
+
 # Simulator (produces shared libraries)
 cargo build -p simulator --release
 cargo run -p simulator --bin plugin_sim --release
 ```
+
+On hardware a plugin is linked to run at `PLUGIN_LOAD_ADDRESS` (0x20070000) with a
+linker script `plugin-host`'s build script generates, and must fit, `.bss` included, in
+`PLUGIN_MAX_SIZE` (64 KB). The host copies it there and calls it in place, so plugins need no
+position-independent code: ordinary globals, pointer tables and statics all work.
 
 ## Requirements
 

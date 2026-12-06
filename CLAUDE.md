@@ -6,7 +6,8 @@ Crates (`crates/`): `cluster-core`, `cluster-net`, `graphics-common`, `hub75-dri
 `plugin-host`. Binaries live in `firmware/src/bin/` (`cluster_matrix`, `basic_panel`, `plugin_test`,
 `eth_test`). Firmware features: one of `panel-128`, `panel-64`, `panel-waveshare-64x32`,
 `board-devkit` (= `panel-128` + the devkit wiring); optional `plugins` (plugin-host and the
-example plugin build) and `tls`. Everything board-specific (color order, devkit remap, CLK/LAT
+example plugin build), `tls`, and `demo` (`cluster_matrix` flips sample seats; refused with
+`CLUSTER_API_URL`). Everything board-specific (clock config, color order, devkit remap, CLK/LAT
 pins, interrupt bindings) is in `firmware/src/board.rs`; the driver only knows panel sizes and
 takes a `wiring::Wiring` type.
 
@@ -83,3 +84,15 @@ Content sizes are fixed by design: the cluster UI canvas
 (`plugin_api::DISPLAY_WIDTH/HEIGHT`, part of the C ABI) are both 128x128. `cluster_matrix` and
 `plugin_test` therefore require `panel-128` (`plugin_test` also `plugins`) and have a
 compile-time assert that the panel's logical size matches.
+
+## Plugins: fixed load address
+
+Plugins are not position-independent. Every plugin, C or Rust, is linked to run at
+`plugin_api::PLUGIN_LOAD_ADDRESS` (0x20070000, top 64 KB of RAM; `PLUGIN_MAX_SIZE` including
+`.bss`), and `plugin-host` copies it there and calls it in place without relocating anything.
+Two generated linker inputs depend on that constant: `crates/plugin-host/build.rs` writes the
+plugin linker script (C via `arm-none-eabi-ld -T`, Rust via `CARGO_ENCODED_RUSTFLAGS` on the
+nested cargo), and `firmware/build.rs`, only with `plugins`, shrinks `RAM` in `memory.x` and
+places the `.plugin` buffer at that address. `load_plugin` checks the buffer address, so a
+drift fails loudly. Changing the binary format means bumping `PLUGIN_API_VERSION`.
+

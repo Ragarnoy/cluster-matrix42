@@ -51,6 +51,13 @@ const CLUSTER_API_URL: Option<&str> = match option_env!("CLUSTER_API_URL") {
     _ => None,
 };
 
+// The demo's fake seat changes would fight the server's data.
+#[cfg(feature = "demo")]
+const _: () = assert!(
+    CLUSTER_API_URL.is_none(),
+    "the `demo` feature is for boards without a server: unset CLUSTER_API_URL"
+);
+
 /// Time between two polling rounds (one request per cluster per round).
 const POLL_INTERVAL_SECS: u64 = 30;
 
@@ -95,9 +102,7 @@ bind_interrupts!(struct Irqs1 {
 
 #[embassy_executor::main]
 async fn main(spawner: Spawner) {
-    let mut clk_config = embassy_rp::clocks::ClockConfig::rosc();
-    clk_config.core_voltage = embassy_rp::clocks::CoreVoltage::V1_20;
-    let p = embassy_rp::init(embassy_rp::config::Config::new(clk_config));
+    let p = embassy_rp::init(firmware::board::rp_config());
 
     // Boot with sample data; network polling will overwrite later
     let layout = cluster_core::sample::sample_layout().unwrap_or_else(|_| {
@@ -144,9 +149,9 @@ async fn main(spawner: Spawner) {
 
             let executor1 = EXECUTOR1.init(Executor::new());
             executor1.run(|spawner| {
-                spawner.spawn(unwrap!(ws2812_task(
-                    p.PIO1, p.DMA_CH4, p.PIN_39, layout, tx
-                )));
+                #[cfg(feature = "demo")]
+                spawner.spawn(unwrap!(demo_seat_task(layout)));
+                spawner.spawn(unwrap!(ws2812_task(p.PIO1, p.DMA_CH4, p.PIN_39, tx)));
                 spawner.spawn(unwrap!(ethernet_init_task(
                     spawner,
                     spi_dev,
@@ -374,7 +379,7 @@ async fn fetch_cluster<T: embedded_nal_async::TcpConnect, D: embedded_nal_async:
 }
 
 // ---------------------------------------------------------------------------
-// WS2812 heartbeat (Core 1)
+// Cluster rotation + WS2812 heartbeat (Core 1)
 // ---------------------------------------------------------------------------
 
 #[embassy_executor::task]
@@ -382,7 +387,6 @@ async fn ws2812_task(
     pio1: Peri<'static, PIO1>,
     dma_ch: Peri<'static, DMA_CH4>,
     ws_pin: Peri<'static, PIN_39>,
-    layout: &'static LayoutLock,
     sender: Sender<'static, CriticalSectionRawMutex, ClusterId, 8>,
 ) {
     info!("Core 1 - WS2812 heartbeat");
@@ -414,19 +418,30 @@ async fn ws2812_task(
             ws.write(&[smart_leds::RGB8 { r: 0, g: 0, b: 0 }]).await;
             Timer::after(Duration::from_millis(500)).await;
         }
+    }
+}
 
-        if counter % 10 == 1 {
+/// Fake activity for a board without a server: flips one F0 seat's status
+/// every 50 s (`demo` feature). Real data would be overwritten by it.
+#[cfg(feature = "demo")]
+#[embassy_executor::task]
+async fn demo_seat_task(layout: &'static LayoutLock) {
+    let mut counter = 1usize;
+    loop {
+        {
             let mut lock = layout.write().await;
             let f0 = lock
                 .cluster_mut(ClusterId::F0)
                 .expect("F0 is a real cluster");
-            let seat_number = counter % f0.seats.len();
-            if let Some(status) = f0.seats.get_mut(seat_number) {
-                info!("Core 1 - Changing status of seat {}", seat_number);
-                status.status = !status.status;
+            if f0.seats.is_empty() {
+                warn!("Demo: F0 has no seats");
             } else {
-                warn!("Seat {} not found in f0 cluster", seat_number);
+                let seat_number = counter % f0.seats.len();
+                info!("Demo: changing status of seat {}", seat_number);
+                f0.seats[seat_number].status = !f0.seats[seat_number].status;
             }
         }
+        counter = counter.wrapping_add(10);
+        Timer::after(Duration::from_secs(50)).await;
     }
 }

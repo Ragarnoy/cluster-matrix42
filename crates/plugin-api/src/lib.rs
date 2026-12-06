@@ -14,7 +14,18 @@ pub const FRAMEBUFFER_SIZE: usize = DISPLAY_WIDTH * DISPLAY_HEIGHT;
 
 /// Plugin magic number and version
 pub const PLUGIN_MAGIC: u32 = 0x504C_5547; // "PLUG" in hex
-pub const PLUGIN_API_VERSION: u32 = 1;
+/// 2: plugins are linked at [`PLUGIN_LOAD_ADDRESS`] and the header's entry
+/// points are absolute (1 linked at 0 and had them relocated).
+pub const PLUGIN_API_VERSION: u32 = 2;
+
+/// Where the RP2350 host runs a plugin: it copies the binary here and calls
+/// it in place. Plugins are linked at this address, so code, globals, tables
+/// and statics need no relocation. The host's `memory.x` region and the
+/// plugin linker script are both generated from these two constants.
+pub const PLUGIN_LOAD_ADDRESS: usize = 0x2007_0000;
+/// The most a plugin may occupy at [`PLUGIN_LOAD_ADDRESS`]: header, code,
+/// data and `.bss` together.
+pub const PLUGIN_MAX_SIZE: usize = 64 * 1024;
 
 // ============================================================================
 // Core C-ABI Structures

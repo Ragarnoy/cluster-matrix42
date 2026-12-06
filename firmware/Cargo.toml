@@ -65,6 +65,11 @@ name = "eth_test"
 test = false
 bench = false
 
+[build-dependencies]
+# With `plugins`: PLUGIN_LOAD_ADDRESS / PLUGIN_MAX_SIZE for the plugin RAM
+# region in memory.x.
+plugin-api = { workspace = true, optional = true }
+
 [features]
 # Exactly one panel. hub75-driver refuses to build otherwise. The color order
 # and board wiring are picked in `firmware::board` from these features.
@@ -78,3 +83,6 @@ board-devkit = ["panel-128"]
 plugins = ["dep:plugin-host", "dep:plugin-api"]
 # TLS in cluster-net (used by eth_test's HTTPS test).
 tls = ["cluster-net/tls"]
+# cluster_matrix: flip a sample seat's status every 50 s, to show activity
+# without a server. Do not combine with CLUSTER_API_URL.
+demo = []

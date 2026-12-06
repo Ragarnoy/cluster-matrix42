@@ -22,7 +22,19 @@
 // Plugin magic number and version
 #define PLUGIN_MAGIC 1347179847
 
-#define PLUGIN_API_VERSION 1
+// 2: plugins are linked at [`PLUGIN_LOAD_ADDRESS`] and the header's entry
+// points are absolute (1 linked at 0 and had them relocated).
+#define PLUGIN_API_VERSION 2
+
+// Where the RP2350 host runs a plugin: it copies the binary here and calls
+// it in place. Plugins are linked at this address, so code, globals, tables
+// and statics need no relocation. The host's `memory.x` region and the
+// plugin linker script are both generated from these two constants.
+#define PLUGIN_LOAD_ADDRESS 537329664
+
+// The most a plugin may occupy at [`PLUGIN_LOAD_ADDRESS`]: header, code,
+// data and `.bss` together.
+#define PLUGIN_MAX_SIZE (64 * 1024)
 
 #define INPUT_UP (1 << 0)
 

@@ -63,7 +63,7 @@ jobs:
           cargo clippy --target thumbv8m.main-none-eabihf \
             -p plugin-host -- -D warnings
           cargo clippy --target thumbv8m.main-none-eabihf \
-            -p firmware --features "panel-128,plugins,tls" -- -D warnings
+            -p firmware --features "panel-128,plugins,tls,demo" -- -D warnings
       - name: Build - host crates
         run: |
           cargo build -p graphics-common --release

@@ -9,7 +9,8 @@ static_cell = { workspace = true }
 defmt = { workspace = true, optional = true }
 
 [build-dependencies]
-# Build dependencies for compiling C code
+# PLUGIN_LOAD_ADDRESS / PLUGIN_MAX_SIZE for the generated plugin linker script.
+plugin-api = { workspace = true }
 
 [features]
 default = []
