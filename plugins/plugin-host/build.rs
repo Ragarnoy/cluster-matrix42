@@ -255,6 +255,12 @@ fn compile_rust_plugin(rust_plugin_dir: &Path, out_dir: &Path, name: &str) -> Re
 
     // Build the plugin with cargo for the embedded target
     // Uses pre-installed target (rustup target add thumbv8m.main-none-eabihf)
+    //
+    // `--target-dir` is explicit on purpose: this build script inherits the outer
+    // build's environment, and if CARGO_TARGET_DIR / CARGO_BUILD_TARGET_DIR is set
+    // the nested cargo would use the outer target dir and block forever on the
+    // build lock the outer cargo is holding.
+    let target_dir = rust_plugin_dir.join("target");
     let output = Command::new("cargo")
         .args([
             "build",
@@ -263,6 +269,8 @@ fn compile_rust_plugin(rust_plugin_dir: &Path, out_dir: &Path, name: &str) -> Re
             "thumbv8m.main-none-eabihf",
             "--manifest-path",
             plugin_dir.join("Cargo.toml").to_str().unwrap(),
+            "--target-dir",
+            target_dir.to_str().unwrap(),
         ])
         .output()
         .map_err(|e| format!("Failed to run cargo: {e}"))?;
@@ -277,8 +285,8 @@ fn compile_rust_plugin(rust_plugin_dir: &Path, out_dir: &Path, name: &str) -> Re
     }
 
     // Find the built ELF file
-    let elf_file = rust_plugin_dir
-        .join("target/thumbv8m.main-none-eabihf/release")
+    let elf_file = target_dir
+        .join("thumbv8m.main-none-eabihf/release")
         .join(name);
 
     if !elf_file.exists() {
