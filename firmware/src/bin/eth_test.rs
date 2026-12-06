@@ -80,9 +80,16 @@ async fn main(spawner: Spawner) {
     let spi_dev = ExclusiveDevice::new(spi, cs, Delay).unwrap();
 
     let (device, runner) =
-        embassy_net_wiznet::new(mac_addr, state, spi_dev, w6100_int, w6100_reset)
-            .await
-            .unwrap();
+        match embassy_net_wiznet::new(mac_addr, state, spi_dev, w6100_int, w6100_reset).await {
+            Ok(driver) => driver,
+            Err(e) => {
+                error!(
+                    "W6100 init failed: {}. Check the chip, its SPI wiring and power.",
+                    Debug2Format(&e)
+                );
+                return;
+            }
+        };
 
     spawner.spawn(unwrap!(ethernet_task(runner)));
 

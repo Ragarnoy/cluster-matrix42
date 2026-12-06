@@ -10,7 +10,8 @@ use cluster_core::models::Cluster;
 use cluster_core::types::ClusterId;
 use cluster_core::visualization::ClusterRenderer;
 use core::ptr::addr_of_mut;
-use defmt::{Debug2Format, Display2Format, info, unwrap, warn};
+use core::sync::atomic::{AtomicBool, Ordering};
+use defmt::{Debug2Format, Display2Format, error, info, unwrap, warn};
 use embassy_executor::{Executor, Spawner};
 use embassy_futures::yield_now;
 use embassy_net::StackResources;
@@ -253,6 +254,10 @@ async fn display_task(
 type W6100Spi = ExclusiveDevice<Spi<'static, SPI0, Async>, Output<'static>, Delay>;
 type W6100Runner = Runner<'static, W6100, W6100Spi, Input<'static>, Output<'static>>;
 
+/// Set when the W6100 failed to initialise: the board runs without network
+/// (sample data, or `demo`) and the heartbeat LED blinks red instead of green.
+static NETWORK_DOWN: AtomicBool = AtomicBool::new(false);
+
 #[embassy_executor::task]
 async fn ethernet_task(runner: W6100Runner) -> ! {
     runner.run().await
@@ -279,10 +284,20 @@ async fn ethernet_init_task(
     static WIZNET_STATE: StaticCell<WiznetState<8, 8>> = StaticCell::new();
     let state = WIZNET_STATE.init(WiznetState::<8, 8>::new());
 
+    // On failure the driver has consumed the SPI device, pins and state, so
+    // there is no retry: run without network, the display is unaffected.
     let (device, runner) =
-        embassy_net_wiznet::new(mac_addr, state, spi_dev, w6100_int, w6100_reset)
-            .await
-            .unwrap();
+        match embassy_net_wiznet::new(mac_addr, state, spi_dev, w6100_int, w6100_reset).await {
+            Ok(driver) => driver,
+            Err(e) => {
+                error!(
+                    "W6100 init failed: {}. Running without network.",
+                    Debug2Format(&e)
+                );
+                NETWORK_DOWN.store(true, Ordering::Relaxed);
+                return;
+            }
+        };
     info!("  W6100 ready");
 
     spawner.spawn(unwrap!(ethernet_task(runner)));
@@ -412,8 +427,14 @@ async fn ws2812_task(
 
         sender.send(cluster_id).await;
 
+        // Green heartbeat, red when the network hardware failed.
+        let on = if NETWORK_DOWN.load(Ordering::Relaxed) {
+            smart_leds::RGB8 { r: 32, g: 0, b: 0 }
+        } else {
+            smart_leds::RGB8 { r: 0, g: 32, b: 0 }
+        };
         for _ in 0..5 {
-            ws.write(&[smart_leds::RGB8 { r: 0, g: 32, b: 0 }]).await;
+            ws.write(&[on]).await;
             Timer::after(Duration::from_millis(500)).await;
             ws.write(&[smart_leds::RGB8 { r: 0, g: 0, b: 0 }]).await;
             Timer::after(Duration::from_millis(500)).await;
