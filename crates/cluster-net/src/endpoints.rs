@@ -24,7 +24,7 @@ impl Endpoints {
     /// # use cluster_net::client::{Client, ClientConfig};
     /// # use cluster_core::types::ClusterId;
     /// # async fn example<T: embedded_nal_async::TcpConnect, D: embedded_nal_async::Dns>(client: &mut Client<'_, T, D>) {
-    /// let mut buffer = [0u8; 8192];
+    /// let mut buffer = [0u8; cluster_net::CLUSTER_BUFFER_SIZE];
     /// let cluster = Endpoints::get_cluster(client, ClusterId::F0, &mut buffer).await.unwrap();
     /// # }
     /// ```
@@ -44,8 +44,7 @@ impl Endpoints {
         let response_body = client.get(path.as_str(), buffer).await?;
 
         // Parse JSON response
-        let (cluster, _) = serde_json_core::from_slice::<Cluster>(response_body)
-            .map_err(|_| Error::DeserializationError)?;
+        let cluster = parse::<Cluster>(response_body)?;
 
         #[cfg(feature = "defmt")]
         defmt::debug!(
@@ -72,7 +71,8 @@ impl Endpoints {
     /// # use cluster_net::endpoints::Endpoints;
     /// # use cluster_net::client::{Client, ClientConfig};
     /// # async fn example<T: embedded_nal_async::TcpConnect, D: embedded_nal_async::Dns>(client: &mut Client<'_, T, D>) {
-    /// let mut buffer = [0u8; 16384]; // Larger buffer for complete layout
+    /// // Six full clusters are ~110 KB of JSON; size this for your data.
+    /// let mut buffer = [0u8; 6 * cluster_net::CLUSTER_BUFFER_SIZE];
     /// let layout = Endpoints::get_layout(client, &mut buffer).await.unwrap();
     /// # }
     /// ```
@@ -84,8 +84,7 @@ impl Endpoints {
         let response_body = client.get("/layout", buffer).await?;
 
         // Parse JSON response
-        let (layout, _) = serde_json_core::from_slice::<Layout>(response_body)
-            .map_err(|_| Error::DeserializationError)?;
+        let layout = parse::<Layout>(response_body)?;
 
         #[cfg(feature = "defmt")]
         defmt::debug!("Fetched complete layout");
@@ -111,6 +110,18 @@ impl Endpoints {
     }
 }
 
+/// Parse a JSON response with the same deserializer everywhere, unescaping
+/// strings: servers (and `tools/mock_cluster_server.py`, Python's default
+/// `ensure_ascii`) send non-ASCII as `\uXXXX`, which plain `from_slice` would
+/// keep as raw text. The scratch buffer holds one unescaped string at a time,
+/// so it needs the longest one, the message.
+fn parse<T: serde::de::DeserializeOwned>(json: &[u8]) -> Result<T> {
+    let mut scratch = [0u8; cluster_core::constants::MAX_MESSAGE_LENGTH];
+    serde_json_core::from_slice_escaped::<T>(json, &mut scratch)
+        .map(|(value, _)| value)
+        .map_err(|_| Error::DeserializationError)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -128,7 +139,7 @@ mod tests {
     #[test]
     fn test_parse_sample_layout() {
         let json = include_bytes!("../../../simulator/assets/layout.json");
-        let (layout, _) = serde_json_core::from_slice::<Layout>(json).unwrap();
+        let layout = parse::<Layout>(json).unwrap();
         let f0 = layout.cluster(ClusterId::F0).unwrap();
         assert_eq!(f0.name.as_str(), "F0");
         assert_eq!(f0.seats.len(), 261);
@@ -141,9 +152,29 @@ mod tests {
     fn test_parse_cluster() {
         let json = br#"{"message":"Hi","attributes":["silent"],"name":"F2",
             "seats":[{"id":"f2r1s1","kind":"mac","status":"free","x":1,"y":2}],"zones":[]}"#;
-        let (cluster, _) = serde_json_core::from_slice::<Cluster>(json).unwrap();
+        let cluster = parse::<Cluster>(json).unwrap();
         assert_eq!(cluster.name.as_str(), "F2");
         assert_eq!(cluster.seats[0].id.as_str(), "f2r1s1");
         assert_eq!((cluster.seats[0].x, cluster.seats[0].y), (1, 2));
+    }
+
+    /// Escaped strings arrive unescaped: `\u00e0` is `à`, `\"` is `"`. A
+    /// message at the length limit must fit even when its JSON is 3x longer.
+    #[test]
+    fn test_parse_escaped_strings() {
+        let json = br#"{"message":"Bienvenue \u00e0 42 \"VIP\"","attributes":[],"name":"F0",
+            "seats":[],"zones":[]}"#;
+        let cluster = parse::<Cluster>(json).unwrap();
+        assert_eq!(cluster.message.as_str(), "Bienvenue \u{e0} 42 \"VIP\"");
+
+        // A message at the limit, every character escaped.
+        let mut long: String<1024> = String::try_from(r#"{"message":""#).unwrap();
+        for _ in 0..64 {
+            long.push_str(r"\u00e9").unwrap(); // é, 2 bytes in UTF-8: 64 x 2 = 128
+        }
+        long.push_str(r#"","attributes":[],"name":"F0","seats":[],"zones":[]}"#)
+            .unwrap();
+        let cluster = parse::<Cluster>(long.as_bytes()).unwrap();
+        assert_eq!(cluster.message.len(), 128);
     }
 }

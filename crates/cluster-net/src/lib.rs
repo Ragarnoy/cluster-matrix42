@@ -38,7 +38,11 @@ pub use tls::{create_tls_config, create_tls_config_with_psk};
 /// = 270 seats) plus message, zones and headers is ~18 KB. 24 KB leaves margin.
 pub const CLUSTER_BUFFER_SIZE: usize = 24 * 1024;
 
-/// Maximum URL length
+/// Longest base URL a default [`client::ClientConfig`] holds; longer ones fail
+/// with [`Error::InvalidUrl`].
+pub const MAX_BASE_URL_LENGTH: usize = 128;
+
+/// Maximum URL length (base URL plus request path)
 const MAX_URL_LENGTH: usize = 256;
 
 /// Maximum number of headers in a request

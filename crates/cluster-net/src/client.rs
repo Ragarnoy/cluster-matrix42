@@ -15,7 +15,7 @@ use reqwless::client::TlsConfig;
 /// and has no clock. Bound requests in the caller (e.g. a socket timeout on
 /// the TCP client plus `embassy_time::with_timeout` around the call).
 #[derive(Debug, Clone)]
-pub struct ClientConfig<const URL_LEN: usize = 128> {
+pub struct ClientConfig<const URL_LEN: usize = { crate::MAX_BASE_URL_LENGTH }> {
     /// Base URL of the cluster API server, without a trailing slash
     base_url: String<URL_LEN>,
 }

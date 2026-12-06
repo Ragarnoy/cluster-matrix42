@@ -22,16 +22,20 @@ const fn non_empty(value: Option<&'static str>) -> Option<&'static str> {
     }
 }
 
-/// `scheme` prefix, something after it, and no trailing `/` (paths are
-/// appended as `/cluster/{id}`).
+/// `scheme` prefix, something after it, no trailing `/` (paths are appended as
+/// `/cluster/{id}`), no spaces or control characters, and short enough for
+/// `cluster_net::client::ClientConfig`.
 const fn is_valid_base_url(url: &str, scheme: &str) -> bool {
     let (url, prefix) = (url.as_bytes(), scheme.as_bytes());
-    if url.len() <= prefix.len() || url[url.len() - 1] == b'/' {
+    if url.len() <= prefix.len()
+        || url.len() > cluster_net::MAX_BASE_URL_LENGTH
+        || url[url.len() - 1] == b'/'
+    {
         return false;
     }
     let mut i = 0;
-    while i < prefix.len() {
-        if url[i] != prefix[i] {
+    while i < url.len() {
+        if (i < prefix.len() && url[i] != prefix[i]) || url[i] <= b' ' || url[i] == 0x7f {
             return false;
         }
         i += 1;
@@ -43,15 +47,16 @@ const fn is_valid_base_url(url: &str, scheme: &str) -> bool {
 const _: () = if let Some(url) = CLUSTER_API_URL {
     assert!(
         is_valid_base_url(url, "http://"),
-        "CLUSTER_API_URL must look like http://host[:port][/path] with no trailing slash \
-         (the firmware has no TLS)"
+        "CLUSTER_API_URL must look like http://host[:port][/path], with no trailing slash or \
+         spaces and at most 128 bytes (the firmware has no TLS)"
     );
 };
 
 const _: () = if let Some(url) = CLUSTER_API_HTTPS_URL {
     assert!(
         is_valid_base_url(url, "https://"),
-        "CLUSTER_API_HTTPS_URL must look like https://host[:port][/path] with no trailing slash"
+        "CLUSTER_API_HTTPS_URL must look like https://host[:port][/path], with no trailing slash \
+         or spaces and at most 128 bytes"
     );
     assert!(
         cfg!(feature = "tls"),
