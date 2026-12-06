@@ -1504,8 +1504,8 @@ checksum = "6dbf3de79e51f3d586ab4cb9d5c3e2c14aa28ed23d180cf89b4df0454a69cc87"
 name = "hub75-driver"
 version = "0.1.0"
 dependencies = [
- "defmt 1.2.0",
  "embassy-rp",
+ "embassy-sync",
  "embedded-graphics-core",
  "fixed-macro",
 ]

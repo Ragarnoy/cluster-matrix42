@@ -66,12 +66,13 @@ test = false
 bench = false
 
 [features]
-# Exactly one panel. hub75-driver refuses to build otherwise.
-panel-128 = ["hub75-driver/gbr_128x128"]
-panel-64 = ["hub75-driver/gbr_64x64"]
-panel-waveshare-64x32 = ["hub75-driver/waveshare_64x32"]
-# The devkit PCB: a 128x128 panel plus the driver's pin/colour remap.
-board-devkit = ["panel-128", "hub75-driver/devkit_remap"]
+# Exactly one panel. hub75-driver refuses to build otherwise. The color order
+# and board wiring are picked in `firmware::board` from these features.
+panel-128 = ["hub75-driver/size_128x128"]
+panel-64 = ["hub75-driver/size_64x64"]
+panel-waveshare-64x32 = ["hub75-driver/size_64x32"]
+# The devkit PCB: a 128x128 panel with its own wiring (see `firmware::board`).
+board-devkit = ["panel-128"]
 
 # Build plugin-host and the example plugins (needed by plugin_test).
 plugins = ["dep:plugin-host", "dep:plugin-api"]

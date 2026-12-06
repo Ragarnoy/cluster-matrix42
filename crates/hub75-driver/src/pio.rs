@@ -1,11 +1,13 @@
 //! PIO state machine programs and configuration for Hub75 scanning
 
 use crate::config::*;
-use defmt::error;
 use embassy_rp::Peri;
+use embassy_rp::interrupt::typelevel::{Binding, PIO0_IRQ_0};
+use embassy_rp::peripherals::PIO0;
 use embassy_rp::pio::program::pio_asm;
 use embassy_rp::pio::{
-    Config, Direction, FifoJoin::TxOnly, Pio, PioPin, ShiftConfig, ShiftDirection, StateMachine,
+    Config, Direction, FifoJoin::TxOnly, InterruptHandler, Pio, PioPin, ShiftConfig,
+    ShiftDirection, StateMachine,
 };
 
 /// PIO state machines for Hub75 control
@@ -14,17 +16,18 @@ use embassy_rp::pio::{
 /// 1. Data SM: Shifts out pixel data with clock
 /// 2. Row SM: Sets row address and latch signals  
 /// 3. OE SM: Controls output enable timing for BCM
-pub struct Hub75StateMachines<'d> {
-    pub data_sm: StateMachine<'d, embassy_rp::peripherals::PIO0, 0>,
-    pub row_sm: StateMachine<'d, embassy_rp::peripherals::PIO0, 1>,
-    pub oe_sm: StateMachine<'d, embassy_rp::peripherals::PIO0, 2>,
+pub(crate) struct Hub75StateMachines<'d> {
+    data_sm: StateMachine<'d, PIO0, 0>,
+    row_sm: StateMachine<'d, PIO0, 1>,
+    oe_sm: StateMachine<'d, PIO0, 2>,
 }
 
 impl<'d> Hub75StateMachines<'d> {
     /// Initialize all three state machines with their programs
     #[allow(clippy::too_many_arguments)]
-    pub fn new(
-        pio: Peri<'d, embassy_rp::peripherals::PIO0>,
+    pub(crate) fn new(
+        pio: Peri<'d, PIO0>,
+        irq: impl Binding<PIO0_IRQ_0, InterruptHandler<PIO0>> + 'd,
         // Pin assignments
         r1_pin: Peri<'d, impl PioPin>,
         g1_pin: Peri<'d, impl PioPin>,
@@ -47,7 +50,7 @@ impl<'d> Hub75StateMachines<'d> {
             mut sm1,
             mut sm2,
             ..
-        } = Pio::new(pio, crate::Irqs);
+        } = Pio::new(pio, irq);
 
         // Convert all pins to PIO pins (matching original code structure)
         let data_pins = [
@@ -103,7 +106,7 @@ impl<'d> Hub75StateMachines<'d> {
     /// - Coordinating with row SM via IRQs
     fn setup_data_sm(
         common: &mut embassy_rp::pio::Common<'d, embassy_rp::peripherals::PIO0>,
-        sm: &mut StateMachine<'d, embassy_rp::peripherals::PIO0, 0>,
+        sm: &mut StateMachine<'d, PIO0, 0>,
         data_pins: &[embassy_rp::pio::Pin<'d, embassy_rp::peripherals::PIO0>; 6],
         clk_pin: &embassy_rp::pio::Pin<'d, embassy_rp::peripherals::PIO0>,
     ) {
@@ -151,9 +154,8 @@ impl<'d> Hub75StateMachines<'d> {
         sm.set_pin_dirs(Direction::Out, &[clk_pin]);
 
         // Send display width-1 to data SM
-        if !sm.tx().try_push((DISPLAY_WIDTH - 1) as u32) {
-            error!("Failed to push display width to data SM");
-        }
+        // The FIFO is empty right after configuration, so these pushes can't fail.
+        assert!(sm.tx().try_push((DISPLAY_WIDTH - 1) as u32));
     }
 
     /// Setup the row address state machine
@@ -164,7 +166,7 @@ impl<'d> Hub75StateMachines<'d> {
     /// - Coordinating with data and OE SMs via IRQs
     fn setup_row_sm(
         common: &mut embassy_rp::pio::Common<'d, embassy_rp::peripherals::PIO0>,
-        sm: &mut StateMachine<'d, embassy_rp::peripherals::PIO0, 1>,
+        sm: &mut StateMachine<'d, PIO0, 1>,
         addr_pins: &[embassy_rp::pio::Pin<'d, embassy_rp::peripherals::PIO0>; 5],
         lat_pin: &embassy_rp::pio::Pin<'d, embassy_rp::peripherals::PIO0>,
     ) {
@@ -213,13 +215,8 @@ impl<'d> Hub75StateMachines<'d> {
         sm.set_pin_dirs(Direction::Out, &[lat_pin]);
 
         // Send parameters to row SM
-        if !sm.tx().try_push((ACTIVE_ROWS - 1) as u32) {
-            error!("Failed to push active rows to row SM");
-        }
-
-        if !sm.tx().try_push((COLOR_BITS - 1) as u32) {
-            error!("Failed to push color bits to row SM");
-        }
+        assert!(sm.tx().try_push((ACTIVE_ROWS - 1) as u32));
+        assert!(sm.tx().try_push((COLOR_BITS - 1) as u32));
     }
 
     /// Setup the output enable state machine
@@ -230,7 +227,7 @@ impl<'d> Hub75StateMachines<'d> {
     /// - Coordinating with row SM via IRQs
     fn setup_oe_sm(
         common: &mut embassy_rp::pio::Common<'d, embassy_rp::peripherals::PIO0>,
-        sm: &mut StateMachine<'d, embassy_rp::peripherals::PIO0, 2>,
+        sm: &mut StateMachine<'d, PIO0, 2>,
         oe_pin: &embassy_rp::pio::Pin<'d, embassy_rp::peripherals::PIO0>,
     ) {
         let oe_program = pio_asm!(
@@ -263,16 +260,9 @@ impl<'d> Hub75StateMachines<'d> {
     }
 
     /// Start all state machines
-    pub fn start(&mut self) {
+    pub(crate) fn start(&mut self) {
         self.data_sm.set_enable(true);
         self.row_sm.set_enable(true);
         self.oe_sm.set_enable(true);
-    }
-
-    /// Stop all state machines
-    pub fn stop(&mut self) {
-        self.data_sm.set_enable(false);
-        self.row_sm.set_enable(false);
-        self.oe_sm.set_enable(false);
     }
 }

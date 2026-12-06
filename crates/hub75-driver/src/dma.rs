@@ -10,17 +10,105 @@
 //!
 //! `TRANS_COUNT` is a reload register, so every re-trigger restarts a full pass
 //! without the CPU re-arming anything.
+//!
+//! CH1 is the one channel that is not `irq_quiet`: its completion marks the
+//! moment CH0 starts a pass from whatever `fb_ptr` held, which is what
+//! [`wait_for_scan_in`] waits for. The interrupt is routed to `DMA_IRQ_1` and
+//! enabled only while a commit is waiting, so the refresh loop raises no
+//! interrupts the rest of the time.
 
 use crate::config::*;
 use crate::memory::DisplayMemory;
+use core::future::poll_fn;
+use core::ops::Range;
 use core::sync::atomic::{Ordering, compiler_fence};
+use core::task::Poll;
 use embassy_rp::Peri;
+use embassy_rp::interrupt::typelevel::{DMA_IRQ_1, Handler, Interrupt};
 use embassy_rp::pac::dma::regs::{ChTransCount, CtrlTrig};
 use embassy_rp::pac::dma::vals::{DataSize, TreqSel};
 use embassy_rp::peripherals::{DMA_CH0, DMA_CH1, DMA_CH2, DMA_CH3};
+use embassy_sync::waitqueue::AtomicWaker;
 
 /// Mask of the four channels owned by the Hub75 refresh loop.
 const HUB75_CHANNELS_MASK: u32 = 0b1111;
+
+/// CH1's bit in the DMA interrupt registers.
+const CH1_MASK: u32 = 1 << 1;
+
+/// DMA interrupt line used for CH1 (`INTE1`/`INTS1`, NVIC `DMA_IRQ_1`).
+const IRQ_LINE: usize = 1;
+
+static SWAP_WAKER: AtomicWaker = AtomicWaker::new();
+
+/// Atomically set (`alias = 0x2000`) or clear (`alias = 0x3000`) bits of a
+/// peripheral register through the RP2350 atomic register aliases, so the
+/// interrupt handler and the waiting task never race on a read-modify-write.
+fn reg_alias_write(reg: *mut u32, alias: usize, bits: u32) {
+    // Safety: `reg` is a peripheral register; its set/clear aliases are
+    // write-only views of the same register at fixed offsets.
+    unsafe { core::ptr::write_volatile((reg as usize + alias) as *mut u32, bits) };
+}
+
+fn ch1_irq_enable(on: bool) {
+    let inte = embassy_rp::pac::DMA.inte(IRQ_LINE).as_ptr();
+    reg_alias_write(inte, if on { 0x2000 } else { 0x3000 }, CH1_MASK);
+}
+
+/// `DMA_IRQ_1` handler for the display. Bind it next to the PIO handler:
+///
+/// ```ignore
+/// bind_interrupts!(struct Irqs {
+///     PIO0_IRQ_0 => embassy_rp::pio::InterruptHandler<PIO0>;
+///     DMA_IRQ_1 => hub75_driver::DmaInterruptHandler;
+/// });
+/// ```
+///
+/// The driver owns `DMA_IRQ_1`; don't route other channels to it.
+pub struct DmaInterruptHandler {
+    _private: (),
+}
+
+impl Handler<DMA_IRQ_1> for DmaInterruptHandler {
+    unsafe fn on_interrupt() {
+        let dma = embassy_rp::pac::DMA;
+        if dma.ints(IRQ_LINE).read() & CH1_MASK != 0 {
+            ch1_irq_enable(false);
+            // Write-1-to-clear.
+            dma.ints(IRQ_LINE).write_value(CH1_MASK);
+            SWAP_WAKER.wake();
+        }
+    }
+}
+
+/// Wait until DMA CH0 is reading from inside `buffer`.
+///
+/// Returns at once if CH0 isn't enabled (the refresh loop hasn't started), so
+/// callers stay safe before the driver runs.
+pub(crate) async fn wait_for_scan_in(buffer: Range<u32>) {
+    let dma = embassy_rp::pac::DMA;
+    if !dma.ch(0).ctrl_trig().read().en() {
+        return;
+    }
+    let scanning_new = || buffer.contains(&dma.ch(0).read_addr().read());
+
+    poll_fn(|cx| {
+        if scanning_new() {
+            return Poll::Ready(());
+        }
+        SWAP_WAKER.register(cx.waker());
+        // Drop a stale completion from an earlier pass, arm, then re-check so a
+        // swap that landed in between is not missed.
+        dma.ints(IRQ_LINE).write_value(CH1_MASK);
+        ch1_irq_enable(true);
+        if scanning_new() {
+            ch1_irq_enable(false);
+            return Poll::Ready(());
+        }
+        Poll::Pending
+    })
+    .await;
+}
 
 /// Ownership of DMA channels 0-3 for the lifetime of the refresh loop.
 ///
@@ -80,9 +168,7 @@ impl<'d> Hub75DmaChannels<'d> {
         ch0_ctrl.set_en(true); // Enabled but not triggered: CH1's first chain starts it
         dma.ch(0).al1_ctrl().write_value(ch0_ctrl.0);
 
-        dma.ch(0)
-            .read_addr()
-            .write_value(memory.get_active_buffer_ptr() as u32);
+        dma.ch(0).read_addr().write_value(memory.fb_ptr as u32);
         dma.ch(0)
             .trans_count()
             .write_value(ChTransCount((FRAME_SIZE / 4) as u32));
@@ -95,13 +181,14 @@ impl<'d> Hub75DmaChannels<'d> {
         ch1_ctrl.set_data_size(DataSize::SIZE_WORD);
         ch1_ctrl.set_treq_sel(TreqSel::PERMANENT);
         ch1_ctrl.set_chain_to(0);
-        ch1_ctrl.set_irq_quiet(true);
+        // Not quiet: completion is the swap signal (masked unless a commit waits).
+        ch1_ctrl.set_irq_quiet(false);
         ch1_ctrl.set_en(false);
         dma.ch(1).al1_ctrl().write_value(ch1_ctrl.0);
 
         dma.ch(1)
             .read_addr()
-            .write_value(memory.get_fb_ptr_addr() as u32);
+            .write_value(&raw const memory.fb_ptr as u32);
         dma.ch(1)
             .write_addr()
             .write_value(dma.ch(0).read_addr().as_ptr() as u32);
@@ -118,9 +205,7 @@ impl<'d> Hub75DmaChannels<'d> {
         ch2_ctrl.set_en(false);
         dma.ch(2).al1_ctrl().write_value(ch2_ctrl.0);
 
-        dma.ch(2)
-            .read_addr()
-            .write_value(memory.get_delay_ptr() as u32);
+        dma.ch(2).read_addr().write_value(memory.delay_ptr as u32);
         dma.ch(2).write_addr().write_value(oe_fifo_addr);
         dma.ch(2)
             .trans_count()
@@ -139,11 +224,19 @@ impl<'d> Hub75DmaChannels<'d> {
 
         dma.ch(3)
             .read_addr()
-            .write_value(memory.get_delay_ptr_addr() as u32);
+            .write_value(&raw const memory.delay_ptr as u32);
         dma.ch(3)
             .write_addr()
             .write_value(dma.ch(2).read_addr().as_ptr() as u32);
         dma.ch(3).trans_count().write_value(ChTransCount(1));
+
+        // CH1's interrupt stays masked until a commit waits for it.
+        ch1_irq_enable(false);
+        dma.ints(IRQ_LINE).write_value(CH1_MASK);
+        DMA_IRQ_1::unpend();
+        // Safety: `DmaInterruptHandler` is bound to DMA_IRQ_1 (enforced by the
+        // `Binding` bound on `Hub75::new`) and only touches CH1's bits.
+        unsafe { DMA_IRQ_1::enable() };
 
         // Order the caller's stores to `fb_ptr`/`delay_ptr` (and the framebuffer)
         // before the triggers below hand them to the DMA engine.
@@ -179,6 +272,9 @@ impl Drop for Hub75DmaChannels<'_> {
     fn drop(&mut self) {
         let dma = embassy_rp::pac::DMA;
 
+        ch1_irq_enable(false);
+        DMA_IRQ_1::disable();
+
         for ch in 0..4 {
             let mut ctrl = CtrlTrig(dma.ch(ch).al1_ctrl().read());
             ctrl.set_en(false);
@@ -191,27 +287,5 @@ impl Drop for Hub75DmaChannels<'_> {
         for ch in 0..4 {
             while dma.ch(ch).ctrl_trig().read().busy() {}
         }
-    }
-}
-
-/// DMA status information for debugging
-#[derive(Debug, Clone, Copy)]
-pub struct DmaStatus {
-    pub ch0_busy: bool,
-    pub ch1_busy: bool,
-    pub ch2_busy: bool,
-    pub ch3_busy: bool,
-    pub ch0_trans_count: u32,
-    pub ch2_trans_count: u32,
-}
-
-impl DmaStatus {
-    /// Check if all DMA channels are operating correctly
-    pub const fn is_healthy(&self) -> bool {
-        // At least one of the main channels should be busy
-        (self.ch0_busy || self.ch2_busy) &&
-            // Transfer counts should be reasonable
-            self.ch0_trans_count < (FRAME_SIZE as u32) &&
-            self.ch2_trans_count < (COLOR_BITS as u32)
     }
 }

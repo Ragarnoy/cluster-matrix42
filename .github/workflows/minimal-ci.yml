@@ -40,7 +40,7 @@ jobs:
       - name: Check embedded crates
         run: |
           cargo hack check --target thumbv8m.main-none-eabihf \
-            -p hub75-driver --features gbr_128x128
+            -p hub75-driver --features size_128x128,rp235xb
           cargo hack check --target thumbv8m.main-none-eabihf \
             -p plugin-api -p plugin-host
           cargo hack check --target thumbv8m.main-none-eabihf \
@@ -57,7 +57,7 @@ jobs:
       - name: Clippy - embedded crates
         run: |
           cargo clippy --target thumbv8m.main-none-eabihf \
-            -p hub75-driver --features "gbr_128x128" -- -D warnings
+            -p hub75-driver --features "size_128x128,rp235xb" -- -D warnings
           cargo clippy --target thumbv8m.main-none-eabihf \
             -p plugin-api -- -D warnings
           cargo clippy --target thumbv8m.main-none-eabihf \
@@ -74,7 +74,7 @@ jobs:
       - name: Build - embedded crates
         run: |
           cargo build --target thumbv8m.main-none-eabihf --release \
-            -p hub75-driver --features "gbr_128x128"
+            -p hub75-driver --features "size_128x128,rp235xb"
           cargo build --target thumbv8m.main-none-eabihf --release \
             -p plugin-api
           cargo build --target thumbv8m.main-none-eabihf --release \

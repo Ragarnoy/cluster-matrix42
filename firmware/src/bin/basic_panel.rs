@@ -6,13 +6,12 @@
 use core::ptr::addr_of_mut;
 use defmt::{info, unwrap};
 use embassy_executor::{Executor, Spawner};
+use embassy_rp::gpio;
 use embassy_rp::multicore::spawn_core1;
-use embassy_rp::peripherals::*;
-use embassy_rp::{Peri, gpio};
 use embassy_time::{Duration, Timer};
-use firmware::{CORE1_STACK, DISPLAY_MEMORY, DmaChannels, EXECUTOR1, Hub75Pins};
+use firmware::board::Display;
+use firmware::{CORE1_STACK, EXECUTOR1};
 use graphics_common::animations;
-use hub75_driver::{DisplayMemory, Hub75};
 use {defmt_rtt as _, panic_probe as _};
 
 #[embassy_executor::main]
@@ -34,55 +33,13 @@ async fn main(spawner: Spawner) {
         },
     );
 
-    let pins = Hub75Pins::for_board(
-        p.PIN_0, p.PIN_1, p.PIN_2, p.PIN_3, p.PIN_4, p.PIN_5, p.PIN_6, p.PIN_7, p.PIN_8, p.PIN_9,
-        p.PIN_10, p.PIN_11, p.PIN_12, p.PIN_13,
-    );
-
-    let dma_channels = DmaChannels {
-        dma_ch0: p.DMA_CH0,
-        dma_ch1: p.DMA_CH1,
-        dma_ch2: p.DMA_CH2,
-        dma_ch3: p.DMA_CH3,
-    };
-
-    // Core 0 handles Hub75 matrix with PIO + DMA
-    spawner.spawn(unwrap!(matrix_task(p.PIO0, dma_channels, pins)));
+    // Core 0 handles the Hub75 matrix (PIO + DMA)
+    let display = firmware::hub75_display!(p);
+    spawner.spawn(unwrap!(matrix_task(display)));
 }
 
 #[embassy_executor::task]
-#[allow(clippy::unused_async)] // embassy tasks must be async
-async fn matrix_task(pio: Peri<'static, PIO0>, dma_channels: DmaChannels, pins: Hub75Pins) {
-    info!("Starting Hub75 LED matrix control with 3 PIO SMs + chained DMA");
-
-    // Create the LED matrix driver with PIO + DMA
-    let mut display = Hub75::new(
-        pio,
-        (
-            dma_channels.dma_ch0,
-            dma_channels.dma_ch1,
-            dma_channels.dma_ch2,
-            dma_channels.dma_ch3,
-        ),
-        DISPLAY_MEMORY.init(DisplayMemory::new()),
-        // RGB data pins
-        pins.r1_pin,
-        pins.g1_pin,
-        pins.b1_pin,
-        pins.r2_pin,
-        pins.g2_pin,
-        pins.b2_pin,
-        pins.clk_pin,
-        // Address pins (all 5 for 64x64 display)
-        pins.a_pin,
-        pins.b_pin,
-        pins.c_pin,
-        pins.d_pin,
-        pins.e_pin,
-        // Control pins
-        pins.lat_pin,
-        pins.oe_pin,
-    );
+async fn matrix_task(mut display: Display) {
     info!("Hub75 driver initialized - display running continuously with zero CPU overhead");
 
     // Animation frame counter and time tracking
@@ -113,10 +70,10 @@ async fn matrix_task(pio: Peri<'static, PIO0>, dma_channels: DmaChannels, pins: 
 
         let anim_time = anim_start.elapsed();
 
-        // Commit the buffer - this makes it visible on the display
-        // Blocks until the DMA read pointer enters the new buffer's range (up to one full scan)
+        // Commit the buffer - this makes it visible on the display.
+        // Waits (async) until the DMA read pointer enters the new buffer (up to one scan).
         let commit_start = embassy_time::Instant::now();
-        display.commit();
+        display.commit().await;
         let commit_time = commit_start.elapsed();
 
         if frame_counter.is_multiple_of(60) {

@@ -1,37 +1,37 @@
-//! High-Performance Hub75 LED Matrix Driver for RP2350 with Embassy
+//! HUB75 LED matrix driver for the RP2350, on Embassy.
 //!
-//! This driver achieves ~2100Hz refresh rate with zero CPU overhead using:
-//! - 3 coordinated PIO state machines for pixel data, row addressing, and output enable
-//! - Chained DMA for continuous operation without CPU intervention
-//! - Binary Color Modulation (BCM) for smooth color gradients
-//! - Double buffering for tear-free animation
+//! - 3 coordinated PIO state machines for pixel data, row addressing and
+//!   output enable
+//! - a chained DMA loop that refreshes the panel with no CPU involvement
+//! - binary code modulation (8 bits per channel, gamma corrected)
+//! - double buffering, with an async [`Hub75::commit`]
 //!
 //! # Example
 //!
-//! ```no_run
-//! use hub75_driver::{Hub75, DisplayMemory};
-//! use embassy_rp::peripherals::*;
+//! ```ignore
+//! use embassy_rp::{bind_interrupts, peripherals::PIO0, pio};
+//! use hub75_driver::{DisplayMemory, DmaInterruptHandler, Hub75, Hub75Dma, Hub75Pins, wiring};
+//! use static_cell::StaticCell;
 //!
-//! // Create static display memory
-//! static mut DISPLAY_MEMORY: DisplayMemory = DisplayMemory::new();
+//! bind_interrupts!(struct Irqs {
+//!     PIO0_IRQ_0 => pio::InterruptHandler<PIO0>;
+//!     DMA_IRQ_1 => DmaInterruptHandler;
+//! });
+//! static MEMORY: StaticCell<DisplayMemory> = StaticCell::new();
 //!
-//! // Initialize the driver (assuming you have the required pins)
-//! let mut display = Hub75::new(
-//!     pio0,                           // PIO peripheral
-//!     (dma_ch0, dma_ch1, dma_ch2, dma_ch3), // DMA channels
-//!     unsafe { &mut DISPLAY_MEMORY }, // Display memory
-//!     r1_pin, g1_pin, b1_pin,         // Top half RGB
-//!     r2_pin, g2_pin, b2_pin,         // Bottom half RGB  
-//!     clk_pin,                        // Pixel clock
-//!     addr_a_pin, addr_b_pin,         // Row address pins
-//!     addr_c_pin, addr_d_pin, addr_e_pin,
-//!     lat_pin,                        // Latch
-//!     oe_pin,                         // Output enable
+//! let mut display = Hub75::<wiring::Gbr>::new(
+//!     p.PIO0,
+//!     Irqs,
+//!     Hub75Dma { ch0: p.DMA_CH0, ch1: p.DMA_CH1, ch2: p.DMA_CH2, ch3: p.DMA_CH3 },
+//!     MEMORY.init(DisplayMemory::new()),
+//!     Hub75Pins {
+//!         r1: p.PIN_0, g1: p.PIN_1, b1: p.PIN_2, r2: p.PIN_3, g2: p.PIN_4, b2: p.PIN_5,
+//!         a: p.PIN_6, b: p.PIN_7, c: p.PIN_8, d: p.PIN_9, e: p.PIN_10,
+//!         clk: p.PIN_11, lat: p.PIN_12, oe: p.PIN_13,
+//!     },
 //! );
-//!
-//! // Draw pixels
 //! display.set_pixel(10, 20, Rgb565::RED);
-//! display.commit(); // Make changes visible
+//! display.commit().await; // show it; the next frame starts from black
 //! ```
 
 #![no_std]
@@ -45,12 +45,6 @@ compile_error!(
     "A display size feature must be enabled. Choose one of: size_64x32, size_64x64, size_128x128"
 );
 
-#[cfg(not(any(feature = "color_rgb", feature = "color_gbr")))]
-compile_error!("a color order feature should be enabled. Choose one of: color_rgb, color_gbr");
-
-#[cfg(all(feature = "color_rgb", feature = "color_gbr"))]
-compile_error!("Cannot enable both color_rgb and color_gbr");
-
 #[cfg(all(feature = "size_64x32", feature = "size_64x64"))]
 compile_error!("Cannot enable both size_64x32 and size_64x64");
 
@@ -60,19 +54,25 @@ compile_error!("Cannot enable both size_64x32 and size_128x128");
 #[cfg(all(feature = "size_64x64", feature = "size_128x128"))]
 compile_error!("Cannot enable both size_64x64 and size_128x128");
 
-pub mod config;
-pub mod dma;
-pub mod lut;
-pub mod memory;
-pub mod pio;
+mod config;
+mod dma;
+mod lut;
+mod memory;
+mod pio;
+pub mod wiring;
 
-pub use config::*;
+use config::*;
+pub use config::{LOGICAL_HEIGHT, LOGICAL_WIDTH};
+pub use dma::DmaInterruptHandler;
+pub use memory::DisplayMemory;
+
 use core::convert::Infallible;
-use defmt::info;
-pub use dma::{DmaStatus, Hub75DmaChannels};
+use core::marker::PhantomData;
+use dma::Hub75DmaChannels;
+use embassy_rp::Peri;
+use embassy_rp::interrupt::typelevel::{Binding, DMA_IRQ_1, PIO0_IRQ_0};
 use embassy_rp::peripherals::{DMA_CH0, DMA_CH1, DMA_CH2, DMA_CH3, PIO0};
 use embassy_rp::pio::{InterruptHandler, PioPin};
-use embassy_rp::{Peri, bind_interrupts};
 use embedded_graphics_core::prelude::RgbColor;
 use embedded_graphics_core::{
     Pixel,
@@ -80,22 +80,63 @@ use embedded_graphics_core::{
     geometry::{Dimensions, OriginDimensions, Size},
     pixelcolor::Rgb565,
 };
-pub use memory::DisplayMemory;
-pub use pio::Hub75StateMachines;
+use pio::Hub75StateMachines;
+use wiring::Wiring;
 
-// Bind PIO interrupts
-bind_interrupts!(struct Irqs {
-    PIO0_IRQ_0 => InterruptHandler<PIO0>;
-});
+/// The four DMA channels the refresh loop uses.
+pub struct Hub75Dma<'d> {
+    pub ch0: Peri<'d, DMA_CH0>,
+    pub ch1: Peri<'d, DMA_CH1>,
+    pub ch2: Peri<'d, DMA_CH2>,
+    pub ch3: Peri<'d, DMA_CH3>,
+}
 
-/// High-performance Hub75 LED matrix driver
+/// Panel pins, by HUB75 signal name.
 ///
-/// This driver uses a sophisticated hardware-accelerated approach:
-/// - PIO state machines handle the low-level Hub75 protocol
-/// - DMA provides continuous data flow without CPU intervention
-/// - Double buffering enables smooth animations
-/// - Binary Color Modulation provides smooth color gradients
-pub struct Hub75<'d> {
+/// The PIO drives `r1 g1 b1 r2 g2 b2` and `a b c d e` as two consecutive GPIO
+/// ranges, so each group must be consecutive and in this order
+/// (`Hub75::new` panics otherwise). `clk`, `lat` and `oe` can be any PIO pins.
+/// A board that routes the colors or address lines differently describes it
+/// with its [`Wiring`].
+#[allow(clippy::type_complexity)]
+pub struct Hub75Pins<'d, R1, G1, B1, R2, G2, B2, A, B, C, D, E, Clk, Lat, Oe>
+where
+    R1: PioPin,
+    G1: PioPin,
+    B1: PioPin,
+    R2: PioPin,
+    G2: PioPin,
+    B2: PioPin,
+    A: PioPin,
+    B: PioPin,
+    C: PioPin,
+    D: PioPin,
+    E: PioPin,
+    Clk: PioPin,
+    Lat: PioPin,
+    Oe: PioPin,
+{
+    pub r1: Peri<'d, R1>,
+    pub g1: Peri<'d, G1>,
+    pub b1: Peri<'d, B1>,
+    pub r2: Peri<'d, R2>,
+    pub g2: Peri<'d, G2>,
+    pub b2: Peri<'d, B2>,
+    pub a: Peri<'d, A>,
+    pub b: Peri<'d, B>,
+    pub c: Peri<'d, C>,
+    pub d: Peri<'d, D>,
+    pub e: Peri<'d, E>,
+    pub clk: Peri<'d, Clk>,
+    pub lat: Peri<'d, Lat>,
+    pub oe: Peri<'d, Oe>,
+}
+
+/// HUB75 panel driver.
+///
+/// `W` describes the panel's color order and the board's wiring (see
+/// [`wiring`]). Drawing goes into a back buffer; [`Self::commit`] shows it.
+pub struct Hub75<'d, W: Wiring> {
     /// Chained DMA refresh loop. Declared first so it is dropped (and the
     /// channels stopped) before the state machines it feeds.
     _dma: Hub75DmaChannels<'d>,
@@ -106,84 +147,68 @@ pub struct Hub75<'d> {
     /// Display memory with double buffering
     memory: &'static mut DisplayMemory,
 
-    /// Global brightness control (0-255)
     brightness: u8,
+
+    _wiring: PhantomData<W>,
 }
 
-impl<'d> Hub75<'d> {
-    /// Create a new Hub75 driver instance
+impl<'d, W: Wiring> Hub75<'d, W> {
+    /// Start the panel: configure the PIO state machines and the DMA refresh
+    /// loop. The panel shows `memory`'s (black) front buffer until the first
+    /// [`Self::commit`].
     ///
-    /// # Arguments
-    ///
-    /// * `pio` - PIO0 peripheral
-    /// * `dma_channels` - Tuple of 4 DMA channels (CH0-CH3)
-    /// * `memory` - Static reference to display memory
-    /// * Pin assignments following Hub75 standard:
-    ///   - `r1_pin`, `g1_pin`, `b1_pin` - RGB for top half
-    ///   - `r2_pin`, `g2_pin`, `b2_pin` - RGB for bottom half
-    ///   - `clk_pin` - Pixel clock
-    ///   - `addr_a_pin` through `addr_e_pin` - 5-bit row address
-    ///   - `lat_pin` - Latch signal
-    ///   - `oe_pin` - Output enable (active low)
-    #[allow(clippy::too_many_arguments)]
-    pub fn new(
+    /// `irqs` must bind `PIO0_IRQ_0` to `embassy_rp::pio::InterruptHandler<PIO0>`
+    /// and `DMA_IRQ_1` to [`DmaInterruptHandler`].
+    #[allow(clippy::type_complexity)]
+    pub fn new<R1, G1, B1, R2, G2, B2, A, B, C, D, E, Clk, Lat, Oe>(
         pio: Peri<'d, PIO0>,
-        dma_channels: (
-            Peri<'d, DMA_CH0>,
-            Peri<'d, DMA_CH1>,
-            Peri<'d, DMA_CH2>,
-            Peri<'d, DMA_CH3>,
-        ),
+        irqs: impl Binding<PIO0_IRQ_0, InterruptHandler<PIO0>>
+        + Binding<DMA_IRQ_1, DmaInterruptHandler>
+        + 'd,
+        dma: Hub75Dma<'d>,
         memory: &'static mut DisplayMemory,
-        // RGB data pins
-        r1_pin: Peri<'d, impl PioPin>,
-        g1_pin: Peri<'d, impl PioPin>,
-        b1_pin: Peri<'d, impl PioPin>,
-        r2_pin: Peri<'d, impl PioPin>,
-        g2_pin: Peri<'d, impl PioPin>,
-        b2_pin: Peri<'d, impl PioPin>,
-        // Control pins
-        clk_pin: Peri<'d, impl PioPin>,
-        addr_a_pin: Peri<'d, impl PioPin>,
-        addr_b_pin: Peri<'d, impl PioPin>,
-        addr_c_pin: Peri<'d, impl PioPin>,
-        addr_d_pin: Peri<'d, impl PioPin>,
-        addr_e_pin: Peri<'d, impl PioPin>,
-        lat_pin: Peri<'d, impl PioPin>,
-        oe_pin: Peri<'d, impl PioPin>,
-    ) -> Self {
-        // Initialize memory pointers to point to actual data
+        pins: Hub75Pins<'d, R1, G1, B1, R2, G2, B2, A, B, C, D, E, Clk, Lat, Oe>,
+    ) -> Self
+    where
+        R1: PioPin,
+        G1: PioPin,
+        B1: PioPin,
+        R2: PioPin,
+        G2: PioPin,
+        B2: PioPin,
+        A: PioPin,
+        B: PioPin,
+        C: PioPin,
+        D: PioPin,
+        E: PioPin,
+        Clk: PioPin,
+        Lat: PioPin,
+        Oe: PioPin,
+    {
         memory.fb_ptr = memory.fb0.as_mut_ptr();
         memory.delay_ptr = memory.delays.as_mut_ptr();
 
-        info!("Initializing Hub75 PIO state machines...");
-
-        // Initialize PIO state machines
+        let p = pins;
         let mut state_machines = Hub75StateMachines::new(
-            pio, r1_pin, g1_pin, b1_pin, r2_pin, g2_pin, b2_pin, clk_pin, addr_a_pin, addr_b_pin,
-            addr_c_pin, addr_d_pin, addr_e_pin, lat_pin, oe_pin,
+            pio, irqs, p.r1, p.g1, p.b1, p.r2, p.g2, p.b2, p.clk, p.a, p.b, p.c, p.d, p.e, p.lat,
+            p.oe,
         );
-
-        info!("Starting Hub75 state machines...");
-
-        // Start the state machines
         state_machines.start();
-
-        info!("Initializing Hub75 DMA channels...");
 
         // Safety: `memory` is `'static` and owned by the returned driver, so it
         // outlives the DMA loop; its pointers were initialised above.
-        let dma = unsafe { Hub75DmaChannels::new(dma_channels, memory) };
+        let dma = unsafe { Hub75DmaChannels::new((dma.ch0, dma.ch1, dma.ch2, dma.ch3), memory) };
 
         Self {
             _dma: dma,
             _state_machines: state_machines,
             memory,
-            brightness: 255, // Full brightness by default
+            brightness: u8::MAX,
+            _wiring: PhantomData,
         }
     }
 
-    /// Set a pixel color in the draw buffer (non-blocking)
+    /// Set a pixel color in the draw buffer.
     ///
     /// Coordinates are logical: `0..LOGICAL_WIDTH` x `0..LOGICAL_HEIGHT`, the
     /// same space as the [`DrawTarget`] impl. Out-of-range pixels are ignored.
@@ -192,54 +217,38 @@ impl<'d> Hub75<'d> {
             return;
         }
         let (px, py) = logical_to_physical(x, y);
-        self.memory.set_pixel(px, py, color, self.brightness);
+        self.memory.set_pixel::<W>(px, py, color);
     }
 
-    /// Commit the current drawing buffer
+    /// Show the drawn frame, then clear the draw buffer for the next one.
     ///
-    /// This swaps the double buffers, making the drawn frame visible
-    /// and providing a fresh buffer for the next frame.
-    ///
-    /// Blocks for up to one panel scan (~3ms at 128x128) waiting for the
-    /// display DMA to switch to the new buffer — see [`DisplayMemory::commit`].
-    pub fn commit(&mut self) {
-        self.memory.commit();
+    /// Waits (without blocking the executor) until the display DMA has moved
+    /// onto the new frame, which takes up to one panel scan: the old buffer
+    /// can only be reused once nothing reads it any more.
+    pub async fn commit(&mut self) {
+        let shown = self.memory.publish();
+        dma::wait_for_scan_in(shown).await;
+        self.memory.clear();
     }
 
-    /// Clear the drawing buffer
-    ///
-    /// Sets all pixels in the draw buffer to black.
-    /// Call `commit()` to make the cleared display visible.
+    /// Clear the draw buffer to black.
     pub fn clear(&mut self) {
         self.memory.clear();
     }
 
-    /// Get mutable access to the internal draw buffer
+    /// Set the panel brightness (255 = full).
     ///
-    /// This provides direct access to the framebuffer for advanced use cases
-    /// like bulk pixel operations. The buffer uses BCM (Binary Code Modulation)
-    /// format - see DisplayMemory::set_pixel for encoding details.
-    ///
-    /// # Returns
-    /// Mutable reference to the draw buffer array
-    ///
-    /// # Safety
-    /// You must write data in the correct BCM format. Incorrect data will
-    /// cause visual artifacts or incorrect colors.
-    pub const fn get_buffer_mut(&mut self) -> &mut [u8; FRAME_SIZE] {
-        self.memory.get_draw_buffer_mut()
-    }
-
-    /// Set overall brightness (0-255)
-    ///
-    /// This affects all subsequently drawn pixels.
-    /// Existing pixels in the buffer are not affected.
-    pub const fn set_brightness(&mut self, brightness: u8) {
+    /// Scales how long each bit plane is lit, so it applies to what is on the
+    /// panel now, from the next scan, without redrawing. Low values cost some
+    /// color depth (the darkest bit planes bottom out at one cycle), and 0 is
+    /// very dim rather than off: clear the frame for black.
+    pub fn set_brightness(&mut self, brightness: u8) {
         self.brightness = brightness;
+        self.memory.set_delays(compute_bcm_delays(brightness));
     }
 
-    /// Get current brightness setting
-    pub const fn get_brightness(&self) -> u8 {
+    /// The current brightness.
+    pub const fn brightness(&self) -> u8 {
         self.brightness
     }
 
@@ -278,30 +287,16 @@ impl<'d> Hub75<'d> {
             }
         }
     }
-
-    /// Get DMA status for debugging
-    pub fn get_dma_status(&self) -> DmaStatus {
-        let dma = embassy_rp::pac::DMA;
-
-        DmaStatus {
-            ch0_busy: dma.ch(0).ctrl_trig().read().busy(),
-            ch1_busy: dma.ch(1).ctrl_trig().read().busy(),
-            ch2_busy: dma.ch(2).ctrl_trig().read().busy(),
-            ch3_busy: dma.ch(3).ctrl_trig().read().busy(),
-            ch0_trans_count: dma.ch(0).trans_count().read().0,
-            ch2_trans_count: dma.ch(2).trans_count().read().0,
-        }
-    }
 }
 
 // Implement embedded-graphics traits for easy integration
-impl OriginDimensions for Hub75<'_> {
+impl<W: Wiring> OriginDimensions for Hub75<'_, W> {
     fn size(&self) -> Size {
         Size::new(LOGICAL_WIDTH as u32, LOGICAL_HEIGHT as u32)
     }
 }
 
-impl DrawTarget for Hub75<'_> {
+impl<W: Wiring> DrawTarget for Hub75<'_, W> {
     type Color = Rgb565;
     type Error = Infallible;
 

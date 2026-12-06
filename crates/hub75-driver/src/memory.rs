@@ -2,6 +2,7 @@
 
 use crate::config::*;
 use crate::lut::GAMMA8;
+use crate::wiring::Wiring;
 use core::mem::MaybeUninit;
 use core::sync::atomic::{Ordering, compiler_fence};
 use embedded_graphics_core::pixelcolor::Rgb565;
@@ -21,19 +22,19 @@ use embedded_graphics_core::prelude::RgbColor;
 #[repr(C, align(4))]
 pub struct DisplayMemory {
     /// Primary framebuffer
-    pub fb0: [u8; FRAME_SIZE],
+    pub(crate) fb0: [u8; FRAME_SIZE],
 
-    /// Secondary framebuffer  
-    pub fb1: [u8; FRAME_SIZE],
+    /// Secondary framebuffer
+    pub(crate) fb1: [u8; FRAME_SIZE],
 
-    /// Pointer to the currently active buffer (read by DMA)
-    pub fb_ptr: *mut u8,
+    /// Pointer to the currently active buffer (read by DMA CH1)
+    pub(crate) fb_ptr: *mut u8,
 
-    /// Binary Color Modulation delay values
-    pub delays: [u32; COLOR_BITS],
+    /// Binary Color Modulation delay values (read by DMA CH2 every scan)
+    pub(crate) delays: [u32; COLOR_BITS],
 
-    /// Pointer to delay array (read by DMA)
-    pub delay_ptr: *mut u32,
+    /// Pointer to delay array (read by DMA CH3)
+    pub(crate) delay_ptr: *mut u32,
 
     /// Which buffer is currently active (false = fb0, true = fb1)
     current_buffer: bool,
@@ -52,7 +53,10 @@ impl Default for DisplayMemory {
 }
 
 impl DisplayMemory {
-    /// Create a new display memory instance using MaybeUninit for safe initialization
+    /// Create zeroed display memory at full brightness.
+    ///
+    /// It is large (two frames), so put it in a `static` (e.g. a `StaticCell`)
+    /// and hand the `&'static mut` to [`crate::Hub75::new`].
     pub fn new() -> Self {
         unsafe {
             let mut memory = MaybeUninit::<Self>::uninit();
@@ -71,7 +75,10 @@ impl DisplayMemory {
             );
 
             // Initialize delays
-            core::ptr::write(core::ptr::addr_of_mut!((*ptr).delays), compute_bcm_delays());
+            core::ptr::write(
+                core::ptr::addr_of_mut!((*ptr).delays),
+                compute_bcm_delays(u8::MAX),
+            );
 
             // Initialize other fields
             core::ptr::write(
@@ -88,60 +95,41 @@ impl DisplayMemory {
         }
     }
 
-    /// Initialize pointers after creation
-    pub const fn init_pointers(&mut self) {
-        self.fb_ptr = self.fb0.as_mut_ptr();
-        self.delay_ptr = self.delays.as_mut_ptr();
-    }
-
-    /// Commit the drawn buffer and make it active for display
+    /// Swap buffers and publish the newly drawn one to DMA CH1.
     ///
-    /// This swaps the buffers so the newly drawn frame becomes visible
-    /// while the old frame buffer becomes available for drawing.
-    ///
-    /// Blocks until the display DMA has wrapped into the newly committed
-    /// buffer (up to one full scan, ~3ms at 128x128). The reload channel
-    /// (CH1) only picks up `fb_ptr` at the end of the current frame pass,
-    /// so clearing or drawing into the old buffer before then blanks the
-    /// remainder of the frame being scanned out — this was the cause of
-    /// visible shimmering at 128x128. If shimmering/tearing reappears,
-    /// suspect this wait (e.g. commit called while DMA is not running,
-    /// or the CH0/CH1 chain was reconfigured).
-    pub fn commit(&mut self) {
-        // Switch buffers
+    /// Returns the published buffer's address range. The old buffer must not be
+    /// touched until DMA CH0 reads from inside that range: CH1 only picks up
+    /// `fb_ptr` at the end of the current scan pass, so clearing or drawing into
+    /// the old buffer before then blanks the rest of the frame being scanned out
+    /// (the cause of visible shimmering at 128x128). Call [`Self::clear`] after
+    /// that wait to start the next frame from black.
+    pub(crate) fn publish(&mut self) -> core::ops::Range<u32> {
         self.current_buffer = !self.current_buffer;
 
-        // Publish the newly committed buffer to DMA CH1. The fence keeps every
-        // pixel write above ordered before the pointer store, and the volatile
-        // write guarantees the store is emitted: the compiler cannot see the
-        // hardware reading `fb_ptr`.
         let new_ptr = if self.current_buffer {
             self.fb1.as_mut_ptr()
         } else {
             self.fb0.as_mut_ptr()
         };
+        // The fence keeps every pixel write above ordered before the pointer
+        // store, and the volatile write guarantees the store is emitted: the
+        // compiler cannot see the hardware reading `fb_ptr`.
         compiler_fence(Ordering::Release);
         // Safety: `fb_ptr` is a valid, aligned field of `self`.
         unsafe { core::ptr::write_volatile(&raw mut self.fb_ptr, new_ptr) };
 
-        // Wait until CH0 is actually reading from the new buffer before
-        // touching the old one. Skipped when CH0 isn't enabled yet so that
-        // commit() stays safe to call before the driver starts.
-        let dma = embassy_rp::pac::DMA;
-        if dma.ch(0).ctrl_trig().read().en() {
-            let new_start = new_ptr as u32;
-            let new_end = new_start + FRAME_SIZE as u32;
-            loop {
-                let addr = dma.ch(0).read_addr().read();
-                if addr >= new_start && addr < new_end {
-                    break;
-                }
-                core::hint::spin_loop();
-            }
-        }
+        let start = new_ptr as u32;
+        start..start + FRAME_SIZE as u32
+    }
 
-        // Clear the new draw buffer for next frame
-        self.get_draw_buffer().fill(0);
+    /// Replace the BCM delay table. DMA CH2 re-reads it every scan, so the
+    /// change shows on the next pass; one pass may mix old and new values.
+    pub(crate) fn set_delays(&mut self, delays: [u32; COLOR_BITS]) {
+        for (i, value) in delays.into_iter().enumerate() {
+            // Safety: in-bounds, aligned field of `self`; volatile because the
+            // DMA engine reads it behind the compiler's back.
+            unsafe { core::ptr::write_volatile(&raw mut self.delays[i], value) };
+        }
     }
 
     /// Get the currently inactive buffer for drawing
@@ -153,148 +141,58 @@ impl DisplayMemory {
         }
     }
 
-    /// Get mutable access to the draw buffer for direct writes
+    /// Encode a pixel into the draw buffer.
     ///
-    /// This provides low-level access to the internal framebuffer.
-    /// Use with caution - you must write in the correct BCM format.
-    ///
-    /// # Returns
-    /// Mutable reference to the draw buffer array
-    pub const fn get_draw_buffer_mut(&mut self) -> &mut [u8; FRAME_SIZE] {
-        self.get_draw_buffer()
-    }
-
-    /// Set a pixel in the draw buffer
-    ///
-    /// # Arguments
-    /// * `x` - X coordinate (0 to DISPLAY_WIDTH-1)
-    /// * `y` - Y coordinate (0 to DISPLAY_HEIGHT-1)
-    /// * `color` - RGB565 color value
-    /// * `brightness` - Global brightness multiplier (0-255)
-    pub fn set_pixel(&mut self, x: usize, y: usize, color: Rgb565, brightness: u8) {
+    /// `x`/`y` are physical scan-chain coordinates (`0..DISPLAY_WIDTH`,
+    /// `0..DISPLAY_HEIGHT`); out-of-range pixels are ignored.
+    pub(crate) fn set_pixel<W: Wiring>(&mut self, x: usize, y: usize, color: Rgb565) {
         if x >= DISPLAY_WIDTH || y >= DISPLAY_HEIGHT {
             return;
         }
 
-        // Half of the screen
-        let h = y > (DISPLAY_HEIGHT / 2) - 1;
-        let shift = if h { 3 } else { 0 };
+        // Bottom half of the panel goes to r2/g2/b2.
+        let shift = if y >= ACTIVE_ROWS { 3 } else { 0 };
 
-        let mut c_r: u16;
-        let mut c_b: u16;
-        let mut c_g: u16;
+        // Gamma-corrected 8-bit channels, indexed by `Channel`.
+        let channels = [
+            GAMMA8[(color.r() << 3) as usize],
+            GAMMA8[(color.g() << 2) as usize],
+            GAMMA8[(color.b() << 3) as usize],
+        ];
+        let bit0 = channels[W::DATA_BITS[0] as usize];
+        let bit1 = channels[W::DATA_BITS[1] as usize];
+        let bit2 = channels[W::DATA_BITS[2] as usize];
 
-        // Fast approximate divide by 255: exact for every u16 except 65535 (off by one there).
-        // Callers here stay well under that bound. Avoids hardware division in the hot pixel path.
-        #[inline(always)]
-        const fn div255(v: u16) -> u16 {
-            ((v as u32 + 1 + ((v as u32) >> 8)) >> 8) as u16
-        }
-
-        let br = brightness as u16;
-
-        #[cfg(feature = "color_rgb")]
-        {
-            c_r = div255((color.r() << 3) as u16 * br);
-            c_g = div255((color.g() << 2) as u16 * br);
-            c_b = div255((color.b() << 3) as u16 * br);
-        }
-
-        #[cfg(feature = "color_gbr")]
-        {
-            c_g = div255((color.r() << 3) as u16 * br);
-            c_b = div255((color.g() << 2) as u16 * br);
-            c_r = div255((color.b() << 3) as u16 * br);
-        }
-
-        // Devkit PCB has address pins rotated: GPIO6→E, GPIO7→A, GPIO8→B, GPIO9→C, GPIO10→D
-        // PIO bit 0 goes to GPIO6 (E) instead of A, so we rotate the row address left by 1
-        // to compensate: when PIO outputs rotated value, the panel sees the correct row.
-        // Rotate width is derived from ACTIVE_ROWS so this works for any panel size
-        // (ACTIVE_ROWS must be a power of two, which is always the case for HUB75 panels).
-        #[cfg(feature = "devkit_remap")]
-        let y = {
-            const ADDR_BITS: u32 = ACTIVE_ROWS.trailing_zeros();
-            const ADDR_MASK: usize = ACTIVE_ROWS - 1;
-            const _: () = assert!(
-                ACTIVE_ROWS.is_power_of_two(),
-                "devkit_remap requires ACTIVE_ROWS to be a power of two"
-            );
-            let half_row = y % ACTIVE_ROWS;
-            let rotated = ((half_row << 1) | (half_row >> (ADDR_BITS - 1))) & ADDR_MASK;
-            if y >= ACTIVE_ROWS {
-                rotated + ACTIVE_ROWS
-            } else {
-                rotated
-            }
-        };
-
-        let base_idx = x + ((y % (DISPLAY_HEIGHT / 2)) * DISPLAY_WIDTH * COLOR_BITS);
-
-        c_r = GAMMA8[c_r as usize] as u16;
-        c_g = GAMMA8[c_g as usize] as u16;
-        c_b = GAMMA8[c_b as usize] as u16;
-
-        // Devkit PCB swaps G/B through the level shifter channels:
-        // GPIO1→B1, GPIO2→G1 (and GPIO4→B2, GPIO5→G2), so the packed byte
-        // needs to carry (cb=green, cg=blue, cr=red) regardless of which
-        // color order feature the driver was built with. The required swap
-        // depends on what {c_r, c_g, c_b} currently hold:
-        //   color_rgb → c_r=red,  c_g=green, c_b=blue  → swap(c_g, c_b)
-        //   color_gbr → c_r=blue, c_g=red,   c_b=green → swap(c_r, c_g)
-        #[cfg(all(feature = "devkit_remap", feature = "color_rgb"))]
-        {
-            core::mem::swap(&mut c_g, &mut c_b);
-        }
-        #[cfg(all(feature = "devkit_remap", feature = "color_gbr"))]
-        {
-            core::mem::swap(&mut c_r, &mut c_g);
-        }
-
-        let draw_buffer = if self.current_buffer {
-            &mut self.fb0
+        // Boards with rotated address lines: rotate the row address left so the
+        // panel sees the intended row. ACTIVE_ROWS is a power of two on every
+        // HUB75 panel.
+        const ADDR_BITS: u32 = ACTIVE_ROWS.trailing_zeros();
+        const _: () = assert!(ACTIVE_ROWS.is_power_of_two());
+        let row = y % ACTIVE_ROWS;
+        let row = if W::ADDR_ROTATE == 0 {
+            row
         } else {
-            &mut self.fb1
+            ((row << W::ADDR_ROTATE) | (row >> (ADDR_BITS - W::ADDR_ROTATE))) & (ACTIVE_ROWS - 1)
         };
+
+        let base_idx = x + row * DISPLAY_WIDTH * COLOR_BITS;
+        let draw_buffer = self.get_draw_buffer();
 
         for b in 0..COLOR_BITS {
-            let cr = (c_r >> b) & 0b1;
-            let cg = (c_g >> b) & 0b1;
-            let cb = (c_b >> b) & 0b1;
-            let packed_rgb = (cb << 2 | cg << 1 | cr) as u8;
+            let packed = (((bit2 >> b) & 1) << 2) | (((bit1 >> b) & 1) << 1) | ((bit0 >> b) & 1);
             let idx = base_idx + b * DISPLAY_WIDTH;
-            draw_buffer[idx] = (draw_buffer[idx] & !(0b111 << shift)) | (packed_rgb << shift);
+            draw_buffer[idx] = (draw_buffer[idx] & !(0b111 << shift)) | (packed << shift);
         }
     }
 
     /// Clear the draw buffer
-    pub fn clear(&mut self) {
+    pub(crate) fn clear(&mut self) {
         self.get_draw_buffer().fill(0);
-    }
-
-    /// Get pointer to active framebuffer (for DMA)
-    pub const fn get_active_buffer_ptr(&self) -> *mut u8 {
-        self.fb_ptr
-    }
-
-    /// Get pointer to delay array (for DMA)
-    pub const fn get_delay_ptr(&self) -> *mut u32 {
-        self.delay_ptr
-    }
-
-    /// Get pointer to the framebuffer pointer (for DMA chaining)
-    pub const fn get_fb_ptr_addr(&self) -> *const *mut u8 {
-        &raw const self.fb_ptr
-    }
-
-    /// Get pointer to the delay pointer (for DMA chaining)
-    pub const fn get_delay_ptr_addr(&self) -> *const *mut u32 {
-        &raw const self.delay_ptr
     }
 }
 
 // Safety: the raw pointers only ever point into this same struct, and all
 // mutation goes through `&mut self`. The DMA engine reads concurrently, which
-// is why `commit` publishes `fb_ptr` with a volatile write after a fence.
+// is why `publish` and `set_delays` use volatile writes.
 unsafe impl Send for DisplayMemory {}
 unsafe impl Sync for DisplayMemory {}

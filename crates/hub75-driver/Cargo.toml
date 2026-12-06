@@ -5,17 +5,19 @@ edition = "2024"
 
 [dependencies]
 embedded-graphics-core = { workspace = true }
-embassy-rp = { workspace = true, features = ["defmt", "unstable-pac", "time-driver", "critical-section-impl", "rp235xb"] }
+# The chip, time driver and critical-section implementation are the
+# application's choice; pick the chip through the features below.
+embassy-rp = { workspace = true, features = ["unstable-pac"] }
+embassy-sync = { workspace = true }
 fixed-macro = "1.2.0"
-defmt = { workspace = true }
 
 [features]
+# Chip (one, unless the application already enables it on embassy-rp).
+rp235xa = ["embassy-rp/rp235xa"]
+rp235xb = ["embassy-rp/rp235xb"]
+
+# Panel size: exactly one. Color order and board wiring are a `wiring::Wiring`
+# type chosen by the application.
 size_128x128 = []
 size_64x64 = []
 size_64x32 = []
-color_rgb = []
-color_gbr = []
-devkit_remap = []
-waveshare_64x32 = ["size_64x32", "color_rgb"]
-gbr_128x128 = ["size_128x128", "color_gbr"]
-gbr_64x64 = ["size_64x64", "color_gbr"]
