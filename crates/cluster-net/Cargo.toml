@@ -12,7 +12,7 @@ tls = ["reqwless/embedded-tls", "dep:embedded-tls", "dep:der"]
 [dependencies]
 # HTTP client
 reqwless = { version = "0.14", default-features = false }
-embedded-nal-async = "0.9"
+embedded-nal-async = { workspace = true }
 
 # TLS support (optional)
 embedded-tls = { version = "0.18", default-features = false, optional = true }
@@ -21,7 +21,7 @@ embedded-tls = { version = "0.18", default-features = false, optional = true }
 der = { version = "0.8", default-features = false, features = ["heapless"], optional = true }
 
 # Serialization
-serde = { version = "1.0.228", default-features = false, features = ["derive"] }
+serde = { workspace = true }
 serde-json-core = "0.6"
 
 # No-std data structures

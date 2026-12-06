@@ -30,9 +30,9 @@ embassy-net = { workspace = true, features = ["defmt", "tcp", "dns", "dhcpv4", "
 embassy-net-wiznet = { workspace = true, features = ["defmt"] }
 
 # HAL and utilities
-embedded-hal-bus = { version = "0.3.0", features = ["async"] }
+embedded-hal-bus = { workspace = true, features = ["async"] }
 static_cell = { workspace = true }
-heapless = "0.9.1"
+heapless = { workspace = true }
 
 # Network abstraction layer
-embedded-nal-async = "0.9"
+embedded-nal-async = { workspace = true }

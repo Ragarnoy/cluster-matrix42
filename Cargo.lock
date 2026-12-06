@@ -2087,7 +2087,6 @@ name = "plugin-api"
 version = "0.1.0"
 dependencies = [
  "cbindgen",
- "defmt 1.0.1",
 ]
 
 [[package]]
@@ -2095,7 +2094,6 @@ name = "plugin-host"
 version = "0.1.0"
 dependencies = [
  "defmt 1.0.1",
- "embedded-graphics-core",
  "plugin-api",
  "static_cell",
 ]

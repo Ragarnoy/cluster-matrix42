@@ -5,7 +5,6 @@ edition = "2024"
 
 [dependencies]
 plugin-api = { workspace = true }  # This ensures plugin-api builds first
-embedded-graphics-core = { workspace = true }
 static_cell = { workspace = true }
 defmt = { workspace = true, optional = true }
 
@@ -14,4 +13,4 @@ defmt = { workspace = true, optional = true }
 
 [features]
 default = []
-defmt = ["dep:defmt", "plugin-api/defmt"]  # Pass through defmt feature
+defmt = ["dep:defmt"]
