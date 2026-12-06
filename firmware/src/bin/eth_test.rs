@@ -58,7 +58,7 @@ async fn net_task(mut runner: embassy_net::Runner<'static, Device<'static>>) -> 
 async fn main(spawner: Spawner) {
     info!("Starting cluster-net hardware test on RP2350 + W6100");
 
-    let p = embassy_rp::init(Default::default());
+    let p = embassy_rp::init(firmware::board::rp_config());
     let mut rng = RoscRng;
 
     // W6100 SPI configuration

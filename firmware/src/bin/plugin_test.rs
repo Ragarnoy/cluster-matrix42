@@ -32,7 +32,7 @@ const _: () = assert!(
 
 #[embassy_executor::main]
 async fn main(spawner: Spawner) {
-    let p = embassy_rp::init(Default::default());
+    let p = embassy_rp::init(firmware::board::rp_config());
 
     info!("Plugin Test Starting!");
 

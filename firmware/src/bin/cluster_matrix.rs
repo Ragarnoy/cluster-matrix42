@@ -102,9 +102,7 @@ bind_interrupts!(struct Irqs1 {
 
 #[embassy_executor::main]
 async fn main(spawner: Spawner) {
-    let mut clk_config = embassy_rp::clocks::ClockConfig::rosc();
-    clk_config.core_voltage = embassy_rp::clocks::CoreVoltage::V1_20;
-    let p = embassy_rp::init(embassy_rp::config::Config::new(clk_config));
+    let p = embassy_rp::init(firmware::board::rp_config());
 
     // Boot with sample data; network polling will overwrite later
     let layout = cluster_core::sample::sample_layout().unwrap_or_else(|_| {

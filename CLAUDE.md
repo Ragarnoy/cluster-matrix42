@@ -7,7 +7,7 @@ Crates (`crates/`): `cluster-core`, `cluster-net`, `graphics-common`, `hub75-dri
 `eth_test`). Firmware features: one of `panel-128`, `panel-64`, `panel-waveshare-64x32`,
 `board-devkit` (= `panel-128` + the devkit wiring); optional `plugins` (plugin-host and the
 example plugin build), `tls`, and `demo` (`cluster_matrix` flips sample seats; refused with
-`CLUSTER_API_URL`). Everything board-specific (color order, devkit remap, CLK/LAT
+`CLUSTER_API_URL`). Everything board-specific (clock config, color order, devkit remap, CLK/LAT
 pins, interrupt bindings) is in `firmware/src/board.rs`; the driver only knows panel sizes and
 takes a `wiring::Wiring` type.
 

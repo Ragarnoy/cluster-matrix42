@@ -14,6 +14,18 @@ bind_interrupts!(
     }
 );
 
+/// The `embassy_rp::init` configuration for this board.
+///
+/// Clocks run from the ring oscillator: the devkit's crystal oscillator is
+/// faulty, and `embassy_rp::init(Default::default())` (XOSC) hangs before the
+/// first log line. Every binary must start with
+/// `embassy_rp::init(firmware::board::rp_config())`.
+pub fn rp_config() -> embassy_rp::config::Config {
+    let mut clocks = embassy_rp::clocks::ClockConfig::rosc();
+    clocks.core_voltage = embassy_rp::clocks::CoreVoltage::V1_20;
+    embassy_rp::config::Config::new(clocks)
+}
+
 /// The devkit PCB with its 128x128 GBR panel.
 ///
 /// The panel alone is [`Gbr`](hub75_driver::wiring::Gbr): its R1/G1/B1 inputs
