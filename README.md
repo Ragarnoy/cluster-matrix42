@@ -24,8 +24,8 @@ code runs in a desktop simulator.
 ## Hardware
 
 - **MCU:** RP2350B (`rp235xb`, the 48-GPIO package; the W6100 SPI pins and the WS2812 are above
-  GPIO29). `cluster_matrix` and `basic_panel` clock from ROSC (`ClockConfig::rosc()`), a
-  deliberate choice for the current boards. `plugin_test` uses the default clock config.
+  GPIO29). Every binary clocks from the ring oscillator (`firmware::board::rp_config()`), because
+  the devkit's crystal oscillator is faulty and the default clock config hangs at boot.
 - **Panel:** HUB75, one of 128x128 (GBR order, driven as a 256x64 scan chain), 64x64 (GBR) or
   64x32 (RGB, Waveshare).
 - **Ethernet:** WIZnet W6100 over SPI.
